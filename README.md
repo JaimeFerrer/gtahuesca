@@ -1,6 +1,6 @@
 # Huesca Salvaje
 
-Juego de mundo abierto con vista cenital ambientado en una Huesca estilizada. Funciona en el navegador, sin dependencias ni compilación.
+Juego de mundo abierto en 3D y tercera persona sobre el mapa real de Huesca. Funciona en el navegador, sin compilación: solo usa [Three.js](https://threejs.org) (incluido en `vendor/`).
 
 ## Cómo jugar
 
@@ -16,22 +16,30 @@ y visita `http://localhost:8000`.
 
 | Teclado | Acción |
 | --- | --- |
-| WASD / flechas | Andar y conducir |
+| W / S (o flechas) | Andar, acelerar y frenar |
+| A / D | Girar |
+| Ratón | Mirar (clic para capturarlo, Esc para soltarlo; o arrastrar con el botón derecho) |
+| Clic | Disparar hacia la mira |
 | E / F / Intro | Subir o bajar del coche (y robarlo) |
 | Espacio | Disparar a pie, freno de mano en coche |
-| Clic | Apuntar y disparar |
 | Mayús | Correr |
 | M | Mapa de Huesca |
 | H / R | Claxon / cambiar de radio |
 | N / P | Sonido / pausa |
 
-En móvil aparecen un joystick y botones táctiles.
+En móvil aparecen un joystick y botones táctiles; arrastrando en la pantalla se mueve la cámara.
 
 ## La ciudad
 
 El mapa es la Huesca real, sacada de [OpenStreetMap](https://www.openstreetmap.org/copyright): unos 5.100 edificios con su forma, más de 4.000 calles con su nombre, anchura y sentido de circulación, el río Isuela, parques, plazas, campos de la Hoya, la vía del tren y miles de árboles. Escala 1:1 (8 píxeles por metro), unos 4,4 × 4 km alrededor del Casco Antiguo.
 
 El tráfico circula por la red de calles real respetando los sentidos únicos, y en pantalla salen el barrio y la calle por donde vas. Las misiones están en sitios reales: Plaza López Allué, Plaza de Navarra, Teatro Olimpia, Plaza de la Catedral, Círculo Oscense, Estación Intermodal, Hospital San Jorge, El Alcoraz y Parque Miguel Servet. El taller "Pinta y Pinta" y la masía del Saso son inventados.
+
+### En 3D
+
+Los edificios se levantan con la planta real de OpenStreetMap y su altura (`height` o `building:levels` cuando el dato existe, unos 4.000 de 5.180; el resto se estima por tipo y por cercanía al centro). El Casco Antiguo tiene tejados de teja; la torre de la Catedral es un modelo aproximado. El suelo son texturas generadas al vuelo con las calles, aceras, marcas viales, parques y el río, en trozos de 256 m alrededor del jugador.
+
+La luz sigue la hora del juego: sol con sombras, atardecer anaranjado, noche con estrellas, ventanas encendidas, farolas y faros. Al norte se ven la Sierra de Guara y el Pirineo nevado.
 
 ### Regenerar el mapa
 
@@ -52,7 +60,7 @@ Datos del mapa © colaboradores de OpenStreetMap, con licencia ODbL.
 4. **Albahaca de San Lorenzo**: recoge seis ramitos para la peña.
 5. **El gran golpe del Casino**: asalta el Círculo Oscense y huye con cuatro estrellas por el camino de Montearagón.
 
-También hay tráfico con IA, peatones, policía que te persigue por la red de calles, nivel de búsqueda de 1 a 5 estrellas, taller Pinta y Pinta para quitarte la búsqueda, ciclo de día y noche con farolas y faros, y la partida se guarda en el navegador.
+También hay tráfico con IA, peatones, policía que te persigue por la red de calles, nivel de búsqueda de 1 a 5 estrellas, taller Pinta y Pinta para quitarte la búsqueda, ciclo de día y noche, minimapa que gira con la cámara y velocímetro, y la partida se guarda en el navegador.
 
 ## Código
 
@@ -63,6 +71,8 @@ También hay tráfico con IA, peatones, policía que te persigue por la red de c
 | `tools/osm/` | Descarga y conversión de los datos de OpenStreetMap |
 | `src/entities.js` | Física de coches, IA del tráfico y la policía, peatones, balas |
 | `src/missions.js` | Historia y misiones |
-| `src/render.js` | Dibujo del mundo, monumentos, noche |
-| `src/main.js` | Bucle principal, controles, cámara, HUD y minimapa |
+| `src/render.js` | Pintado del suelo (texturas del terreno y minimapa) |
+| `src/render3d.js` | Escena 3D: edificios, árboles, farolas, coches, peatones, cielo, luz y cámara |
+| `src/main.js` | Bucle principal, controles, HUD y minimapa |
+| `vendor/three.min.js` | Three.js r149 (licencia MIT) |
 | `src/audio.js` | Sonido sintetizado con WebAudio |

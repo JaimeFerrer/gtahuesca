@@ -150,6 +150,15 @@ def area_type(t):
 BLD_KINDS = ['house', 'church', 'hospital', 'police', 'school', 'industrial', 'public', 'station', 'sport', 'bull']
 
 
+def bld_height(t):
+    # Altura en decímetros (0 = desconocida, el juego la estima)
+    try:
+        if 'height' in t: return max(25, min(900, round(float(t['height'].replace(',', '.').split()[0].rstrip('m')) * 10)))
+        if 'building:levels' in t: return max(25, min(900, round((float(t['building:levels'].replace(',', '.').split(';')[0]) * 3.1 + 1) * 10)))
+    except ValueError: pass
+    return 0
+
+
 def bld_kind(t):
     b, am, nm = t.get('building', ''), t.get('amenity', ''), t.get('name', '')
     if 'Toros' in nm: return 'bull'
@@ -197,7 +206,7 @@ for wid, (nds, t) in ways.items():
     if 'building' in t and closed:
         if t['building'] in ('roof', 'carport', 'no', 'construction', 'ruins'): continue
         ring = simplify_ring(pts[:-1], 0.35)
-        if len(ring) >= 3: blds.append([BLD_KINDS.index(bld_kind(t))] + enc(ring))
+        if len(ring) >= 3: blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring))
         add_poi(t, pts); continue
     hw = t.get('highway')
     if hw and not (closed and t.get('area') == 'yes'):
@@ -234,7 +243,7 @@ for rid, (mem, t) in rels.items():
         if len(pts) < 4 or not inside_bbox(pts): continue
         if 'building' in t:
             ring = simplify_ring(pts[:-1], 0.35)
-            blds.append([BLD_KINDS.index(bld_kind(t))] + enc(ring)); add_poi(t, pts)
+            blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring)); add_poi(t, pts)
         else:
             at = area_type(t)
             if at:
@@ -371,7 +380,7 @@ for r in roads:
         line(d, r['pts'], r['w'], ROAD)
         if r['name']: line(dn, r['pts'], r['w'] + 2, nid(r['name']) + 1)
 for b in blds:
-    k, flat = b[0], b[1:]
+    k, flat = b[0], b[2:]
     pts, x, y = [], 0, 0
     for i in range(0, len(flat), 2):
         x += flat[i]; y += flat[i + 1]; pts.append((x / Q, y / Q))

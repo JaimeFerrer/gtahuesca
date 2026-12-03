@@ -11,6 +11,7 @@ function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  resize3d();
 }
 window.addEventListener('resize', resize);
 
@@ -20,10 +21,7 @@ function banner(t, s) { game.banner = { t, s, life: 3.5 }; }
 function dialog(who, text, life) { game.dialog = { who, text, life: life || 7 }; }
 function shake(v) { game.shake = Math.min(18, game.shake + v); }
 function flash(v) { game.flash = Math.max(game.flash, v); }
-function onScreen(x, y, pad) {
-  const hw = W / 2 / cam.z + pad, hh = H / 2 / cam.z + pad;
-  return Math.abs(x - cam.x) < hw && Math.abs(y - cam.y) < hh;
-}
+const onScreen = (x, y, pad) => inView(x, y, pad);
 
 // ---------------- Delitos y policía ----------------
 function copNear(x, y, r) {
@@ -87,13 +85,41 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-cv.addEventListener('mousemove', (e) => { mouse.x = e.offsetX; mouse.y = e.offsetY; });
-cv.addEventListener('mousedown', (e) => { if (e.button === 0) { mouse.down = true; mouse.used = true; mouse.x = e.offsetX; mouse.y = e.offsetY; Sfx.init(); } });
-window.addEventListener('mouseup', () => { mouse.down = false; });
+// Ratón: mover gira la cámara (con el puntero capturado o arrastrando con el botón derecho), clic dispara
+const locked = () => document.pointerLockElement === cv;
+function lookBy(dx, dy) {
+  if (game.state !== 'play' || game.paused) return;
+  if (player.car) { cam3.look = clamp(cam3.look + dx * 0.004, -Math.PI, Math.PI); cam3.lookT = 1.5; }
+  else player.a += dx * 0.0032;
+  cam3.pitch = clamp(cam3.pitch + dy * 0.0025, -0.2, 0.85);
+}
+cv.addEventListener('mousemove', (e) => {
+  mouse.x = e.offsetX; mouse.y = e.offsetY;
+  if (locked() || mouse.right) lookBy(e.movementX || 0, e.movementY || 0);
+});
+cv.addEventListener('mousedown', (e) => {
+  Sfx.init();
+  if (e.button === 2) { mouse.right = true; return; }
+  if (e.button !== 0) return;
+  if (game.state === 'play' && !locked() && !touch.shown) { try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { } }
+  mouse.down = true; mouse.used = true;
+});
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; else mouse.down = false; });
+// Táctil: arrastrar fuera de los controles gira la cámara
+let lookId = null, lookX = 0, lookY = 0;
+cv.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; } });
+cv.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== lookId) return;
+  lookBy((e.clientX - lookX) * 1.6, (e.clientY - lookY) * 1.2); lookX = e.clientX; lookY = e.clientY;
+});
+const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', endLook);
 
 function togglePause() {
   game.paused = !game.paused;
   document.getElementById('pause').hidden = !game.paused;
+  if (game.paused && locked()) document.exitPointerLock();
 }
 
 function setupTouch() {
@@ -139,7 +165,7 @@ function enterExit() {
       if (!solidPx(x, y)) { player.x = x; player.y = y; break; }
       player.x = c.x; player.y = c.y;
     }
-    c.driver = null; c.ai = null; player.car = null; player.onFoot = true; player.a = c.a;
+    c.driver = null; c.ai = null; player.car = null; player.onFoot = true; player.a = c.a; cam3.yaw = c.a + cam3.look; cam3.look = 0;
     return;
   }
   let best = null, bd = 1e9;
@@ -156,7 +182,7 @@ function enterExit() {
     else crime(4, c.x, c.y, true);
   } else if (c.type === 'policia') crime(2, c.x, c.y);
   c.driver = 'player'; c.ai = null; c.keep = c.keep || false;
-  player.car = c; player.onFoot = false;
+  player.car = c; player.onFoot = false; cam3.look = angDiff(c.a, cam3.yaw); cam3.lookT = 0.3;
   game.radio = c.type === 'tractor' ? 'Radio Hoya de Huesca' : c.type === 'policia' ? 'Emisora Policial' : pick(RADIOS);
   game.radioT = 3;
 }
@@ -176,25 +202,21 @@ function updatePlayer(dt) {
     player.x = c.x; player.y = c.y; player.vx = c.vx; player.vy = c.vy;
     if (c.burn && Math.random() < dt * 0.6) toast('¡El coche está ardiendo! Bájate');
   } else {
-    const run = K('ShiftLeft', 'ShiftRight') || Math.hypot(ix, iy) > 0.95 && touch.active;
-    let m = Math.hypot(ix, iy);
-    if (m > 1) { ix /= m; iy /= m; m = 1; }
-    const sp = run ? 215 : 140;
-    player.vx = ix * sp; player.vy = iy * sp;
+    // A/D giran, W/S andan hacia delante o atrás; el ratón también gira
+    const run = K('ShiftLeft', 'ShiftRight') || (touch.active && -iy > 0.9);
+    const strafe = K('KeyQ') ? -1 : K('KeyZ') ? 1 : 0;
+    player.a += ix * (touch.active ? 2.4 : 2.8) * dt;
+    const fw = clamp(-iy, -1, 1), sp = fw > 0 ? (run ? 66 : 42) : 30;
+    const cs = Math.cos(player.a), sn = Math.sin(player.a);
+    player.vx = cs * fw * sp - sn * strafe * 30; player.vy = sn * fw * sp + cs * strafe * 30;
     player.x += player.vx * dt; player.y += player.vy * dt;
-    if (m > 0.1) player.a = Math.atan2(iy, ix);
     player.anim += dt;
-    const r = circleVsWorld(player.x, player.y, 8); if (r) { player.x += r.dx; player.y += r.dy; }
+    const r = circleVsWorld(player.x, player.y, 4); if (r) { player.x += r.dx; player.y += r.dy; }
     player.fireCd -= dt; player.aimT -= dt;
-    let shoot = act, aim = player.a;
-    if (mouse.down) {
-      shoot = true;
-      aim = Math.atan2((mouse.y - H / 2) / cam.z + cam.y - player.y, (mouse.x - W / 2) / cam.z + cam.x - player.x);
-      player.a = aim;
-    }
+    let shoot = act || mouse.down, aim = player.a;
     if (shoot && player.fireCd <= 0) {
       player.fireCd = 0.28; player.aimT = 0.4;
-      fireBullet(player.x, player.y, aim, 'player');
+      fireBullet(player.x, player.y, aim + rr(-0.015, 0.015), 'player');
       crime(1, player.x, player.y, copNear(player.x, player.y, 500));
     }
     // Atropellos al jugador
@@ -331,47 +353,62 @@ function updateWorld(dt) {
   game.shake *= Math.exp(-8 * dt); game.flash = Math.max(0, game.flash - dt);
 }
 
-function updateCamera(dt) {
-  const P = player.car || player;
-  const sp = Math.hypot(P.vx || 0, P.vy || 0);
-  const base = clamp(Math.min(W, H) / 900, 0.45, 1.05);
-  const zt = base * (player.car ? clamp(1 - sp / 1300, 0.62, 1) * 0.92 : 1.12);
-  cam.z = lerp(cam.z, zt, 1 - Math.exp(-2 * dt));
-  const tx = P.x + (P.vx || 0) * 0.45, ty = P.y + (P.vy || 0) * 0.45;
-  cam.x = lerp(cam.x, tx, 1 - Math.exp(-5 * dt)); cam.y = lerp(cam.y, ty, 1 - Math.exp(-5 * dt));
+// ---------------- Dibujo ----------------
+function render(dt) {
+  render3d(dt);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (game.state === 'play') { drawWorldLabels(); drawHUD(); }
 }
 
-// ---------------- Dibujo ----------------
-function render() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#86ad55'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const z = cam.z, sx = (R() - 0.5) * game.shake, sy = (R() - 0.5) * game.shake;
-  const cx = cam.x + sx, cy = cam.y + sy;
-  ctx.setTransform(z * DPR, 0, 0, z * DPR, (W / 2 - cx * z) * DPR, (H / 2 - cy * z) * DPR);
-  const v = { l: cx - W / 2 / z, r: cx + W / 2 / z, t: cy - H / 2 / z, b: cy + H / 2 / z };
-  drawGround(ctx, v);
-  drawLamps(ctx, v);
-  drawPickups(ctx);
-  // Marcadores
-  if (game.state === 'play') {
-    if (!mission) { const def = MISSIONS[story.next]; if (def) drawMarker(ctx, def.at.x, def.at.y, 34, '#ffcf2e', String(story.next + 1)); }
-    else for (const t of mission.targets) {
-      if (t.done) continue;
-      if (t.herb) drawHerb(ctx, t.x, t.y);
-      else if (t.car) drawMarker(ctx, t.x, t.y - 34, 12, '#ffcf2e');
-      else drawMarker(ctx, t.x, t.y, t.r * 0.8, '#ffcf2e');
+// Nombres de los sitios cercanos y la mira, dibujados sobre el 3D
+const LABEL_KINDS = { church: 3, hospital: 3, police: 3, station: 3, sport: 3, bull: 3, site: 3, park: 2, plaza: 2, public: 1, school: 1, poi: 1 };
+function drawWorldLabels() {
+  const c = ctx, P = player.car || player;
+  if (game.bigMap) return;
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 13px Archivo, sans-serif';
+  let n = 0;
+  for (const p of POIS) {
+    if (n > 4 || !LABEL_KINDS[p.kind] || LABEL_KINDS[p.kind] < 2) continue;
+    const d = dist(p.x, p.y, P.x, P.y) * M;
+    if (d > 140 || d < 8) continue;
+    const s = toScreen(p.x, p.y, 9 + d * 0.06);
+    if (!s || s.x < 0 || s.x > W || s.y < 0 || s.y > H) continue;
+    n++;
+    c.globalAlpha = clamp((140 - d) / 40, 0, 1) * 0.95;
+    const w = c.measureText(p.name).width + 16;
+    c.fillStyle = 'rgba(14,12,10,.6)'; rrect(c, s.x - w / 2, s.y - 11, w, 22, 11); c.fill();
+    c.fillStyle = '#fbf3df'; c.fillText(p.name, s.x, s.y + 1);
+  }
+  c.globalAlpha = 1;
+  // indicador del objetivo más cercano
+  if (mission) {
+    let tgt = null, bd = Infinity;
+    for (const t of mission.targets) if (!t.done) { const d = dist2(P.x, P.y, t.x, t.y); if (d < bd) { bd = d; tgt = t; } }
+    if (tgt) {
+      const dm = Math.round(Math.sqrt(bd) * M), s = toScreen(tgt.x, tgt.y, 4.5);
+      if (s && s.x > 30 && s.x < W - 30 && s.y > 30 && s.y < H - 30) {
+        c.font = '600 13px Archivo, sans-serif'; outlineText(dm + ' m', s.x, s.y - 18, '#ffcf2e');
+      } else {
+        const rel = angDiff(cam3.yaw + cam3.look, Math.atan2(tgt.y - P.y, tgt.x - P.x));
+        const ax = W / 2 + Math.sin(rel) * Math.min(W * 0.4, 260), ay = 34 + (1 - Math.cos(rel)) * 18 + (touch.shown ? 56 : 0);
+        c.save(); c.translate(ax, ay); c.rotate(rel - Math.PI / 2);
+        c.fillStyle = '#ffcf2e'; c.strokeStyle = '#1a1206'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(16, 0); c.lineTo(-10, -12); c.lineTo(-4, 0); c.lineTo(-10, 12); c.closePath(); c.stroke(); c.fill();
+        c.restore();
+        c.font = '600 12px Archivo, sans-serif'; outlineText(dm + ' m', ax, ay + 22, '#fff');
+      }
     }
   }
-  for (const p of peds) if (p.state === 'down') drawPed(ctx, p);
-  for (const p of peds) if (p.state !== 'down' && p.x > v.l - 20 && p.x < v.r + 20 && p.y > v.t - 20 && p.y < v.b + 20) drawPed(ctx, p);
-  if (player.onFoot && !player.dead) drawPed(ctx, player, true);
-  for (const c of cars) if (c.x > v.l - 60 && c.x < v.r + 60 && c.y > v.t - 60 && c.y < v.b + 60) drawCar(ctx, c);
-  drawParts(ctx);
-  drawTrees(ctx, v);
-  drawLabels(ctx, v, z);
-  drawNight(ctx, v, { x: cx, y: cy }, z, W, H, DPR);
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (game.state === 'play') drawHUD();
+  // mira a pie
+  if (player.onFoot && !player.dead && !player.busted) {
+    const s = toScreen(player.x + Math.cos(player.a) * 160, player.y + Math.sin(player.a) * 160, 1.3);
+    if (s) {
+      c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 4; c.beginPath(); c.arc(s.x, s.y, 5, 0, TAU); c.stroke();
+      c.strokeStyle = player.aimT > 0 ? '#ffcf2e' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 5, 0, TAU); c.stroke();
+    }
+  }
 }
 
 let miniCv = null;
@@ -420,7 +457,11 @@ function drawHUD() {
   }
   const bw = small ? 110 : 150, by = sy + ss * 2 + 10;
   bar(W - pad - bw, by, bw, 9, player.hp / 100, '#e5484d');
-  if (player.car) bar(W - pad - bw, by + 14, bw, 6, player.car.hp / player.car.t.hp, '#f0b429');
+  if (player.car) {
+    bar(W - pad - bw, by + 14, bw, 6, player.car.hp / player.car.t.hp, '#f0b429');
+    c.font = (small ? 16 : 20) + 'px Bungee, Archivo, sans-serif'; c.textAlign = 'right';
+    outlineText(Math.round(Math.abs(player.car.fwd) * M * 3.6) + ' km/h', W - pad, by + 26, '#fdf6e3');
+  }
   // Objetivo (arriba a la izquierda)
   c.textAlign = 'left';
   const oy = touch.shown || small ? pad + (small ? 52 : 76) * 2 + 10 : pad;
@@ -439,41 +480,36 @@ function drawHUD() {
       c.font = '18px Bungee, Archivo, sans-serif';
       c.fillText(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), pad + 10, oy + 30 + lines.length * 19 + 2);
     }
-    // Flecha hacia el objetivo más cercano
-    const P = player.car || player;
-    let tgt = null, bd = 1e12;
-    for (const t of mission.targets) if (!t.done) { const d = dist2(P.x, P.y, t.x, t.y); if (d < bd) { bd = d; tgt = t; } }
-    if (tgt && Math.sqrt(bd) > 160) {
-      const a = Math.atan2(tgt.y - P.y, tgt.x - P.x), r = Math.min(W, H) * 0.3;
-      c.save(); c.translate(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r); c.rotate(a);
-      c.fillStyle = '#ffcf2e'; c.strokeStyle = '#1a1206'; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(16, 0); c.lineTo(-10, -12); c.lineTo(-4, 0); c.lineTo(-10, 12); c.closePath(); c.stroke(); c.fill();
-      c.restore();
-      c.textAlign = 'center'; c.font = '600 12px Archivo, sans-serif';
-      outlineText(Math.round(Math.sqrt(bd) / T * 5) + ' m', W / 2 + Math.cos(a) * (r - 28), H / 2 + Math.sin(a) * (r - 28) - 6, '#fff');
-    }
   }
   // Minimapa
   const mr = small ? 52 : 76, topMini = touch.shown || small, mx = pad + mr, my = topMini ? pad + mr : H - pad - mr;
   if (!game.bigMap) {
     c.save();
     c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fillStyle = '#20242a'; c.fill(); c.clip();
-    const sc = 0.028, P = player.car || player;
+    // gira con la cámara: lo que tienes delante queda arriba
+    const sc = 0.028, P = player.car || player, rot = -Math.PI / 2 - (cam3.yaw + cam3.look);
+    const cr = Math.cos(rot), sr = Math.sin(rot);
     c.imageSmoothingEnabled = true;
-    c.drawImage(miniCv, mx - P.x * sc, my - P.y * sc, WORLD_W * sc, WORLD_H * sc);
+    c.save(); c.translate(mx, my); c.rotate(rot);
+    c.drawImage(miniCv, -P.x * sc, -P.y * sc, WORLD_W * sc, WORLD_H * sc);
+    c.restore();
     for (const b of blips()) {
-      let bx = mx + (b.x - P.x) * sc, by2 = my + (b.y - P.y) * sc;
+      const ux = (b.x - P.x) * sc, uy = (b.y - P.y) * sc;
+      let bx = mx + ux * cr - uy * sr, by2 = my + ux * sr + uy * cr;
       const d = Math.hypot(bx - mx, by2 - my);
       if (d > mr - 7) { bx = mx + (bx - mx) * (mr - 7) / d; by2 = my + (by2 - my) * (mr - 7) / d; }
       c.fillStyle = b.c; c.beginPath(); c.arc(bx, by2, b.big ? 5 : 3.5, 0, TAU); c.fill();
       if (b.icon) { c.fillStyle = '#fff'; c.font = 'bold 8px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.icon, bx, by2 + 0.5); }
     }
     c.restore();
-    c.save(); c.translate(mx, my); c.rotate(player.car ? player.car.a : player.a);
+    c.save(); c.translate(mx, my); c.rotate((player.car ? player.car.a : player.a) + rot);
     c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(7, 0); c.lineTo(-5, -5); c.lineTo(-2, 0); c.lineTo(-5, 5); c.closePath(); c.fill(); c.stroke(); c.restore();
     c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 3; c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.stroke();
-    c.fillStyle = '#fff'; c.font = 'bold 11px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', mx, my - mr + 10);
+    // la N marca el norte real
+    const na = rot - Math.PI / 2, nx = mx + Math.cos(na) * (mr - 10), ny = my + Math.sin(na) * (mr - 10);
+    c.fillStyle = 'rgba(0,0,0,.7)'; c.beginPath(); c.arc(nx, ny, 7, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.font = 'bold 11px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, ny + 0.5);
   }
   // Barrio, calle y radio
   const P = player.car || player, street = streetAt(P.x, P.y);
@@ -584,6 +620,11 @@ function startGame() {
   document.getElementById('touch').hidden = !coarse;
   player.x = PLACES.estacion.x; player.y = PLACES.estacion.y;
   cam.x = player.x; cam.y = player.y;
+  // de cara al coche rojo que espera al lado
+  const red = cars.find((c) => c.keep);
+  if (red) player.a = Math.atan2(red.y - player.y, red.x - player.x);
+  cam3.yaw = player.a; cam3.dist = 3.6;
+  for (let i = 0; i < 9; i++) updateChunks(player.x * M, player.y * M);
   const next = MISSIONS[story.next];
   if (next) dialog('Nacho', story.next === 0 ? 'Huesca, tres años después. La Tía Pilar me espera en la Plaza López Allué. Hay un coche rojo aquí al lado…' : 'De vuelta en Huesca. Siguiente encargo: ' + next.title + '. Sigue el punto amarillo del mapa.', 8);
   else dialog('Nacho', 'Huesca es tuya. Pasea, conduce y escapa de la Policía cuanto quieras.', 6);
@@ -595,24 +636,20 @@ function frame(now) {
   if (game.state === 'menu') {
     game.time += dt; game.clock = (game.clock + dt * 2) % 1440; game.hour = game.clock / 60;
     // Paseo de cámara por el Casco Antiguo
-    const a = game.time * 0.05;
-    cam.x = PLACES.catedral.x + Math.cos(a) * 1800; cam.y = PLACES.catedral.y + 600 + Math.sin(a) * 1400;
-    cam.z = clamp(Math.min(W, H) / 880, 0.58, 1.1) * 0.85;
     spawnT -= dt;
     if (spawnT < 0) { spawnT = 0.3; if (cars.length < 26) spawnTrafficCar(cam, false); if (peds.length < 40) spawnPed(cam); }
     for (const c of cars) { if (c.ai) aiDrive(c, dt); else carPhysics(c, 0, 0, true, dt); carWorld(c); }
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) carCar(cars[i], cars[j]);
     for (const p of peds) updatePed(p, dt);
-    render();
+    render(dt);
   } else if (!game.paused) {
     updatePlayer(dt);
     updateWorld(dt);
     updateWanted(dt);
     updateMissions(dt);
-    updateCamera(dt);
     const sirenOn = player.wanted > 0 && copNear(player.x, player.y, 700) ? 1 : 0;
     Sfx.update(!!player.car, player.car ? player.car.fwd : 0, sirenOn, game.time);
-    render();
+    render(dt);
   } else {
     Sfx.update(false, 0, 0, game.time);
   }
@@ -624,6 +661,7 @@ function boot(data) {
   genMap();
   setupPlaces();
   buildMini();
+  init3d();
   load(data);
   seedWorld();
   setupTouch();

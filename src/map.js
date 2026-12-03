@@ -87,11 +87,11 @@ function genMap() {
     indexAdd(IX.roads, { cls: ROAD_CLS[a[0]], ci: a[0], name: a[1], w, oneway: a[3] & 1, bridge: a[3] & 2, sidewalk: a[3] & 4, path: mkPath(p, false), pts: p, bb: ext(p, w + 60) });
   });
   HDATA.blds.forEach((a, i) => {
-    const p = decPts(a, 1);
+    const p = decPts(a, 2);
     if (p.length < 6) return;
     const kind = BLD_KINDS[a[0]];
     const col = { church: '#cfa66b', hospital: '#e4e7ea', police: '#4f6275', school: '#b5714f', industrial: '#9ea2a6', public: '#c39a6a', station: '#8fa3b0', sport: '#a9b3bb', bull: '#d9bb8c' }[kind] || ROOF[(hash2(i, 7) * ROOF.length) | 0];
-    indexAdd(IX.blds, { kind, col, edge: shade(col, -0.25), path: mkPath(p, true), bb: ext(p, 30) });
+    indexAdd(IX.blds, { kind, col, h: a[1] / 10, pts: p, path: mkPath(p, true), bb: ext(p, 30) });
   });
   HDATA.rails.forEach((a) => { const p = decPts(a, 0); if (p.length >= 4) indexAdd(IX.rails, { path: mkPath(p, false), bb: ext(p, 20) }); });
   for (const [n, x, y, k] of HDATA.pois) { if (!POIS.some((q) => q.name === n && dist(q.x, q.y, x * PXM, y * PXM) < 150 * PXM)) POIS.push({ name: n, x: x * PXM, y: y * PXM, kind: k }); }

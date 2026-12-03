@@ -19,7 +19,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;background:#1a1206;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 body{font:16px/1.5 Archivo,system-ui,sans-serif;color:var(--paper)}
-#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view,#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#game{cursor:crosshair}
 .overlay{position:fixed;inset:0;display:flex;align-items:flex-end;padding:max(16px,env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(26,18,6,0) 35%,rgba(26,18,6,.75))}
 .card{width:min(560px,100%);background:var(--paper);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.35)}
 .card svg{display:block;width:100%;height:auto}
@@ -57,7 +58,8 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Huesca Salvaje: la ciudad vista desde arriba"></canvas>
+<canvas id="view" aria-hidden="true"></canvas>
+<canvas id="game" aria-label="Huesca Salvaje: la ciudad en 3D"></canvas>
 
 <div class="overlay" id="menu">
   <div class="card">
@@ -78,17 +80,18 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
       <p class="lead">La Huesca real, calle a calle: el Coso, la Catedral, el Parque Miguel Servet, el Isuela y sus sentidos únicos. Roba coches, reparte trenzas y huye de la Policía hasta Montearagón.</p>
       <div class="row"><button id="play">Jugar</button><span id="progress">5 misiones · mapa real</span></div>
       <div class="keys">
-        <span><b>WASD</b> moverse y conducir</span>
+        <span><b>W S</b> andar o acelerar y frenar</span>
+        <span><b>A D</b> girar</span>
+        <span><b>Ratón</b> mirar · <b>clic</b> disparar</span>
         <span><b>E</b> subir o bajar del coche</span>
         <span><b>Espacio</b> disparar o freno de mano</span>
-        <span><b>Clic</b> apuntar y disparar</span>
-        <span><b>Mayús</b> correr</span>
+        <span><b>Mayús</b> correr · <b>Esc</b> soltar ratón</span>
         <span><b>M</b> mapa de Huesca</span>
         <span><b>H</b> claxon · <b>R</b> radio</span>
         <span><b>N</b> sonido · <b>P</b> pausa</span>
       </div>
       <p class="osm">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL)</p>
-      <p class="tkeys">Joystick para andar y conducir. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches.</p>
+      <p class="tkeys">Joystick para andar y conducir. Arrastra en la pantalla para mirar. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches.</p>
     </div>
   </div>
 </div>
@@ -109,6 +112,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
   <button class="tb" id="b-pause">II</button>
 </div>
 
+<script src="vendor/three.min.js"></script>
 <script src="src/util.js"></script>
 <script src="src/huesca-data.js"></script>
 <script src="src/map.js"></script>
@@ -116,6 +120,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 <script src="src/entities.js"></script>
 <script src="src/missions.js"></script>
 <script src="src/render.js"></script>
+<script src="src/render3d.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

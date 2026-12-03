@@ -362,22 +362,22 @@ function updatePed(p, dt) {
       p.dir = opts.length ? pick(opts) : [-p.dir[0], -p.dir[1]];
       p.t = rr(2, 6);
     }
-    mx = p.dir[0]; my = p.dir[1]; sp = 36;
-    if (!pedOk(tileAtPx(p.x, p.y))) sp = 60;
+    mx = p.dir[0]; my = p.dir[1]; sp = 13 + (p.id % 5);
+    if (!pedOk(tileAtPx(p.x, p.y))) sp = 30;
   } else if (p.state === 'flee') {
     p.flee -= dt;
     const a = Math.atan2(p.y - p.ty, p.x - p.tx) + Math.sin(p.anim * 3 + p.id) * 0.5;
-    mx = Math.cos(a); my = Math.sin(a); sp = 115;
+    mx = Math.cos(a); my = Math.sin(a); sp = 52;
     if (p.flee <= 0) p.state = 'walk';
   } else if (p.state === 'cop') {
     const P = player.car || player, d = dist(p.x, p.y, P.x, P.y);
     if (player.wanted === 0 || player.dead) {
-      p.t -= dt; mx = p.dir[0]; my = p.dir[1]; sp = 40;
+      p.t -= dt; mx = p.dir[0]; my = p.dir[1]; sp = 14;
       if (p.t < 0 || !pedOk(tileAtPx(p.x + mx * 14, p.y + my * 14), true)) { p.dir = pick([[1, 0], [-1, 0], [0, 1], [0, -1]]); p.t = rr(2, 5); }
       if (!onScreen(p.x, p.y, 100)) p.remove = true;
     } else {
       const a = Math.atan2(P.y - p.y, P.x - p.x);
-      mx = Math.cos(a); my = Math.sin(a); sp = d < 26 ? 0 : 150;
+      mx = Math.cos(a); my = Math.sin(a); sp = d < 26 ? 0 : 60;
       p.cd -= dt;
       if (player.wanted >= 3 && d < 330 && d > 40 && p.cd < 0 && lineOfSight(p.x, p.y, P.x, P.y)) {
         p.cd = rr(0.9, 1.6);
