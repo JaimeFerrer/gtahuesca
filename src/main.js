@@ -158,7 +158,7 @@ function enterExit() {
   if (player.dead || player.busted) return;
   if (player.car) {
     const c = player.car;
-    if (Math.abs(c.fwd) > 140) { toast('Frena antes de bajarte'); return; }
+    if (Math.abs(c.fwd) > 60) { toast('Frena antes de bajarte'); return; }
     const cs = Math.cos(c.a), sn = Math.sin(c.a);
     for (const s of [-1, 1]) {
       const x = c.x + sn * s * (c.t.h / 2 + 12), y = c.y - cs * s * (c.t.h / 2 + 12);
@@ -181,7 +181,7 @@ function enterExit() {
     if (c.driver === 'npc') { scare(p, player.x, player.y); crime(1, c.x, c.y); toast('¡Robado!'); }
     else crime(4, c.x, c.y, true);
   } else if (c.type === 'policia') crime(2, c.x, c.y);
-  c.driver = 'player'; c.ai = null; c.keep = c.keep || false;
+  c.driver = 'player'; c.ai = null; c.keep = c.keep || false; c.parked = false;
   player.car = c; player.onFoot = false; cam3.look = angDiff(c.a, cam3.yaw); cam3.lookT = 0.3;
   game.radio = c.type === 'tractor' ? 'Radio Hoya de Huesca' : c.type === 'policia' ? 'Emisora Policial' : pick(RADIOS);
   game.radioT = 3;
@@ -206,7 +206,7 @@ function updatePlayer(dt) {
     const run = K('ShiftLeft', 'ShiftRight') || (touch.active && -iy > 0.9);
     const strafe = K('KeyQ') ? -1 : K('KeyZ') ? 1 : 0;
     player.a += ix * (touch.active ? 2.4 : 2.8) * dt;
-    const fw = clamp(-iy, -1, 1), sp = fw > 0 ? (run ? 66 : 42) : 30;
+    const fw = clamp(-iy, -1, 1), sp = fw > 0 ? (run ? 58 : 30) : 22;
     const cs = Math.cos(player.a), sn = Math.sin(player.a);
     player.vx = cs * fw * sp - sn * strafe * 30; player.vy = sn * fw * sp + cs * strafe * 30;
     player.x += player.vx * dt; player.y += player.vy * dt;
@@ -293,6 +293,7 @@ function updateWorld(dt) {
     spawnT = 0.25;
     const traffic = cars.filter((c) => c.driver === 'npc' || (c.driver === 'cop' && !c.ai?.chase)).length;
     if (traffic < 24) spawnTrafficCar(cam, false);
+    if (cars.filter((c) => c.parked).length < 26) spawnParkedCar(cam, false);
     if (peds.filter((p) => !p.cop).length < 46) spawnPed(cam);
     for (const c of cars) if (!c.keep && c !== player.car && dist(c.x, c.y, cam.x, cam.y) > 1800) c.remove = true;
     for (const p of peds) if (dist(p.x, p.y, cam.x, cam.y) > 1500) p.remove = true;
@@ -605,6 +606,7 @@ function seedWorld() {
   const c = makeCar('compacto', cp.x, cp.y, 0, '#d23b3b'); c.keep = true;
   cam.x = player.x; cam.y = player.y;
   for (let i = 0; i < 30; i++) spawnTrafficCar({ x: cam.x + rr(-300, 300), y: cam.y + rr(-300, 300) }, false);
+  for (let i = 0; i < 26; i++) spawnParkedCar(cam, true);
   for (let i = 0; i < 40; i++) spawnPed({ x: cam.x, y: cam.y });
   // Unos peatones ya a la vista en la Estación
   for (let i = 0; i < 8; i++) { const q = nearOpen(player.x + rr(-150, 150), player.y + rr(-100, 100), [WALK, PLAZA]); makePed(q.x, q.y, false); }

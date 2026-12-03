@@ -2,15 +2,17 @@
 let uid = 0;
 const cars = [], peds = [], bullets = [], parts = [], pickups = [];
 
+// Medidas reales en píxeles (8 px = 1 m): w = largo, h = ancho. max en px/s (km/h = max / 8 * 3.6),
+// acc en px/s², r = radio de giro mínimo en metros
 const CAR_TYPES = {
-  compacto: { w: 41, h: 20, max: 470, acc: 380, turn: 2.8, hp: 100, m: 1, cols: ['#d23b3b', '#2f6fd0', '#e8e2d0', '#2b2b2b', '#3c9a52', '#e0a42a', '#8a3fb0', '#5fa8c8'] },
-  berlina: { w: 48, h: 23, max: 520, acc: 400, turn: 2.6, hp: 120, m: 1.2, cols: ['#1f2a44', '#7a7f87', '#c9c9c9', '#6b1d1d', '#0f5257', '#f0eee8'] },
-  deportivo: { w: 47, h: 22, max: 650, acc: 540, turn: 3.0, hp: 90, m: 1, cols: ['#f2c200', '#e2231a', '#ff6a00', '#1fa0e0'] },
-  furgoneta: { w: 53, h: 25, max: 400, acc: 300, turn: 2.2, hp: 160, m: 1.6, cols: ['#f4f4f4', '#d9d2c3', '#4a6fa5', '#3f6b3f'] },
-  taxi: { w: 48, h: 23, max: 500, acc: 390, turn: 2.6, hp: 110, m: 1.2, cols: ['#f6f6f2'] },
-  bus: { w: 96, h: 29, max: 330, acc: 220, turn: 1.6, hp: 300, m: 4, cols: ['#c8202f'] },
-  tractor: { w: 43, h: 26, max: 230, acc: 260, turn: 2.4, hp: 220, m: 2, cols: ['#2e8b3a', '#d23b1e'] },
-  policia: { w: 48, h: 23, max: 610, acc: 520, turn: 2.9, hp: 160, m: 1.4, cols: ['#f2f4f8'] },
+  compacto: { w: 33, h: 14.4, max: 335, acc: 62, r: 5.1, hp: 100, m: 1, cols: ['#c9c9c6', '#1f1f22', '#e9e7e1', '#8a1c1c', '#2b4f8a', '#6d7378', '#3d5b3b', '#b23a24', '#d7d3c7'] },
+  berlina: { w: 38, h: 14.8, max: 390, acc: 70, r: 5.6, hp: 120, m: 1.2, cols: ['#1c2330', '#7c8187', '#c8cacc', '#5a1518', '#0f3d44', '#efeeea', '#2a2a2c'] },
+  deportivo: { w: 36, h: 15.6, max: 530, acc: 105, r: 5.4, hp: 90, m: 1, cols: ['#f2c200', '#c8161a', '#ff6a00', '#1f7ad0', '#e8e8e8'] },
+  furgoneta: { w: 41, h: 16, max: 310, acc: 50, r: 6, hp: 160, m: 1.6, cols: ['#f2f2f0', '#d9d4c8', '#3f5f8f', '#2f4f35'] },
+  taxi: { w: 38, h: 14.8, max: 380, acc: 66, r: 5.6, hp: 110, m: 1.2, cols: ['#f4f4f1'] },
+  bus: { w: 96, h: 20.4, max: 215, acc: 30, r: 10.5, hp: 300, m: 4, cols: ['#c8202f'] },
+  tractor: { w: 35, h: 19, max: 95, acc: 32, r: 5, hp: 220, m: 2, cols: ['#2e7d34', '#c62f1c'] },
+  policia: { w: 38.5, h: 14.8, max: 450, acc: 88, r: 5.6, hp: 160, m: 1.4, cols: ['#f2f4f8'] },
 };
 const TRAFFIC_MIX = [['compacto', 34], ['berlina', 26], ['furgoneta', 12], ['taxi', 9], ['deportivo', 5], ['bus', 4], ['tractor', 5], ['policia', 5]];
 function pickType() {
@@ -53,13 +55,14 @@ function carPhysics(c, thr, steer, hb, dt) {
   }
   if (fwd > maxF) fwd = lerp(fwd, maxF, 1 - Math.exp(-3 * dt));
   if (fwd < -maxF * 0.35) fwd = -maxF * 0.35;
-  fwd *= Math.exp(-(thr === 0 ? 0.9 : 0.2) * dt);
+  fwd *= Math.exp(-(thr === 0 ? 0.16 : 0.03) * dt);
   if (thr === 0 && Math.abs(fwd) < 30) fwd *= Math.exp(-5 * dt);
   if (hb) fwd *= Math.exp(-1.6 * dt);
   lat *= Math.exp(-(hb ? 1.4 : 9) * dt);
   c.wheel = lerp(c.wheel, steer, 1 - Math.exp(-10 * dt));
-  const grip = clamp(Math.abs(fwd) / 150, 0, 1) * (Math.abs(fwd) > 450 ? 0.8 : 1);
-  c.a += c.wheel * t.turn * grip * Math.sign(fwd) * (hb ? 1.5 : 1) * dt;
+  // giro limitado por el radio mínimo (despacio) y por el agarre lateral (deprisa)
+  const v = Math.abs(fwd), yaw = Math.min(v / (t.r * PXM), 100 * surf / Math.max(v, 1));
+  c.a += c.wheel * yaw * Math.sign(fwd) * (hb ? 1.6 : 1) * dt;
   const nc = Math.cos(c.a), ns = Math.sin(c.a);
   c.vx = fwd * nc - lat * ns;
   c.vy = fwd * ns + lat * nc;
@@ -172,7 +175,7 @@ function explodeCar(c) {
 
 // ---------------- Inteligencia del tráfico ----------------
 // Cada arista es un tramo dirigido de calle real; los coches van por su carril derecho.
-const CRUISE = [210, 185, 150, 140, 130, 110, 100, 60, 50, 110];
+const CRUISE = [260, 225, 150, 135, 125, 105, 95, 50, 45, 110];
 function laneOf(e) { return { nx: -e.dy * e.off, ny: e.dx * e.off }; }
 function joinPt(e1, e2) {
   const N = nodes[e1.b], l1 = laneOf(e1), l2 = laneOf(e2);
@@ -249,6 +252,7 @@ function blockedAhead(c) {
   const ax = c.x + cs * look, ay = c.y + sn * look;
   for (const o of cars) {
     if (o === c || Math.abs(o.x - ax) > 60 || Math.abs(o.y - ay) > 60) continue;
+    if (o.parked && Math.abs(-(o.x - c.x) * sn + (o.y - c.y) * cs) > 13) continue;
     if (dist(o.x, o.y, ax, ay) < o.t.h / 2 + 12 + (o.t.w > 60 ? 20 : 0)) return true;
   }
   for (const p of peds) if (p.state !== 'down' && Math.abs(p.x - ax) < 20 && Math.abs(p.y - ay) < 20) return true;
@@ -330,6 +334,28 @@ function spawnTrafficCar(cam, police) {
   return null;
 }
 
+// Coches aparcados en el borde de las calles anchas (se pueden robar)
+function spawnParkedCar(cam, anywhere) {
+  const cand = edgesNear(cam.x, cam.y, 1100);
+  for (let k = 0; k < 10; k++) {
+    const e = edges[pick(cand)];
+    if (!e || e.ci < 3 || e.ci > 7 || e.len < 70) continue;
+    const need = e.ow ? 6.4 * PXM : 10 * PXM;
+    if (e.w < need) continue;
+    const t = rr(0.25, 0.75) * e.len, A = nodes[e.a];
+    const side = e.ow && R() < 0.5 ? -1 : 1, off = (e.w / 2 - 1.05 * PXM) * side;
+    const x = A.px + e.dx * t - e.dy * off, y = A.py + e.dy * t + e.dx * off;
+    const d = dist(x, y, cam.x, cam.y);
+    if (!anywhere && (d < 300 || onScreen(x, y, 60))) continue;
+    if (tileAtPx(x, y) !== ROAD || cars.some((o) => dist(o.x, o.y, x, y) < 48)) continue;
+    const type = pick(['compacto', 'compacto', 'berlina', 'berlina', 'furgoneta', 'compacto', 'berlina', 'deportivo']);
+    const c = makeCar(type, x, y, Math.atan2(e.dy, e.dx) + (side < 0 && !e.ow ? Math.PI : 0));
+    c.parked = true;
+    return c;
+  }
+  return null;
+}
+
 // ---------------- Peatones ----------------
 const pedOk = (t, flee) => t === WALK || t === PLAZA || t === PARK || t === GROUND || t === PITCH || (flee && t !== BLD && t !== WATER);
 
@@ -362,7 +388,7 @@ function updatePed(p, dt) {
       p.dir = opts.length ? pick(opts) : [-p.dir[0], -p.dir[1]];
       p.t = rr(2, 6);
     }
-    mx = p.dir[0]; my = p.dir[1]; sp = 13 + (p.id % 5);
+    mx = p.dir[0]; my = p.dir[1]; sp = 10 + (p.id % 5);
     if (!pedOk(tileAtPx(p.x, p.y))) sp = 30;
   } else if (p.state === 'flee') {
     p.flee -= dt;

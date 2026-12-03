@@ -41,6 +41,13 @@ Los edificios se levantan con la planta real de OpenStreetMap y su altura (`heig
 
 La luz sigue la hora del juego: sol con sombras, atardecer anaranjado, noche con estrellas, ventanas encendidas, farolas y faros. Al norte se ven la Sierra de Guara y el Pirineo nevado.
 
+### Realismo
+
+- **Medidas reales**: un utilitario mide 4,1 × 1,8 m, una berlina 4,75 × 1,85 m, una furgoneta 5,1 × 2 m y el autobús urbano 12 × 2,55 m. Los coches giran con su radio de giro real (5–6 m; el autobús, 10,5 m), aceleran como un coche de calle (0–100 km/h en unos 10 s) y la cámara se aleja según el tamaño del vehículo. Las personas miden entre 1,70 y 1,80 m y andan a unos 4–5 km/h.
+- **Edificios**: plantas de unos 3,15 m y bajos comerciales de 4,2 m con escaparates, portales, cocheras y bares iluminados de noche; ventanas con jambas, alféizares, persianas, contraventanas y balcones de forja en relieve (mapas de normales y de rugosidad); cornisas salientes, tejados a cuatro aguas con alero de 45 cm y pretiles en las azoteas.
+- **Calles**: coches aparcados a lo largo de las aceras, semáforos que cambian en los cruces principales, asfalto y tierra con textura de detalle.
+- **Gráficos**: posproceso HDR con resplandor (bloom), tonemapping ACES, gradación de color y viñeta; reflejos del cielo en la pintura metalizada de los coches; nubes que se mueven; sombras de 4096 px. En móvil se usa una calidad reducida sin posproceso.
+
 ### Regenerar el mapa
 
 ```bash
