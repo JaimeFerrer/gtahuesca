@@ -39,7 +39,7 @@ function makePed(x, y, cop) {
 // ---------------- Física de coches ----------------
 function surfaceAt(x, y) {
   const t = tileAtPx(x, y);
-  return t === ROAD || t === WALK || t === PLAZA ? 1 : t === FIELD ? 0.55 : 0.65;
+  return t === ROAD || t === WALK || t === PLAZA || t === PARKING || t === GROUND ? 1 : t === TRACK ? 0.85 : t === FIELD ? 0.55 : 0.65;
 }
 
 function carPhysics(c, thr, steer, hb, dt) {
@@ -171,88 +171,104 @@ function explodeCar(c) {
 }
 
 // ---------------- Inteligencia del tráfico ----------------
-function dirOf(a, b) { const A = nodes[a], B = nodes[b]; return [Math.sign(B.x - A.x), Math.sign(B.y - A.y)]; }
-function lanePt(n, d) { const N = nodes[n]; return { x: N.px - d[1] * T / 2, y: N.py + d[0] * T / 2 }; }
-function cornerPt(n, d1, d2) {
-  const N = nodes[n];
-  if (d1[0] === d2[0] && d1[1] === d2[1]) return lanePt(n, d1);
-  if (d1[0] !== 0) return { x: N.px - d2[1] * T / 2, y: N.py + d1[0] * T / 2 };
-  return { x: N.px - d1[1] * T / 2, y: N.py + d2[0] * T / 2 };
+// Cada arista es un tramo dirigido de calle real; los coches van por su carril derecho.
+const CRUISE = [210, 185, 150, 140, 130, 110, 100, 60, 50, 110];
+function laneOf(e) { return { nx: -e.dy * e.off, ny: e.dx * e.off }; }
+function joinPt(e1, e2) {
+  const N = nodes[e1.b], l1 = laneOf(e1), l2 = laneOf(e2);
+  const p1x = N.px + l1.nx, p1y = N.py + l1.ny, p2x = N.px + l2.nx, p2y = N.py + l2.ny;
+  const cr = e1.dx * e2.dy - e1.dy * e2.dx;
+  if (Math.abs(cr) > 0.25) {
+    const t = ((p2x - p1x) * e2.dy - (p2y - p1y) * e2.dx) / cr;
+    const x = p1x + e1.dx * t, y = p1y + e1.dy * t;
+    if (dist(x, y, N.px, N.py) < 4 * Math.max(e1.off, e2.off, 8)) return { x, y };
+  }
+  return { x: (p1x + p2x) / 2, y: (p1y + p2y) / 2 };
 }
 let distField = null;
 function computeDistField(px, py) {
-  const n = nodes.length, d = new Float32Array(n).fill(1e9), done = new Uint8Array(n);
-  const s = nearestNode(px, py);
+  const n = nodes.length, d = new Float32Array(n).fill(1e9), s = nearestNode(px, py);
   d[s] = dist(px, py, nodes[s].px, nodes[s].py);
-  for (let k = 0; k < n; k++) {
-    let u = -1, best = 1e10;
-    for (let i = 0; i < n; i++) if (!done[i] && d[i] < best) { best = d[i]; u = i; }
-    if (u < 0) break;
-    done[u] = 1;
-    for (const v of nodes[u].nb) {
-      const w = d[u] + dist(nodes[u].px, nodes[u].py, nodes[v].px, nodes[v].py);
-      if (w < d[v]) d[v] = w;
-    }
+  const heap = [[d[s], s]];
+  const push = (v) => { heap.push(v); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [du, u] = pop();
+    if (du > d[u]) continue;
+    for (const k of nodes[u].inn) { const e = edges[k], w = du + e.len; if (w < d[e.a]) { d[e.a] = w; push([w, e.a]); } }
   }
   distField = d;
 }
 
 function aiExtend(c) {
   const ai = c.ai;
-  while (ai.wps.length < 3) {
-    const n = ai.to, N = nodes[n];
-    let opts = N.nb.filter((m) => m !== ai.from);
-    if (!opts.length) opts = N.nb;
+  while (ai.wps.length < 4) {
+    const e = edges[ai.edge], N = nodes[e.b];
+    let opts = N.out.filter((k) => edges[k].b !== e.a);
+    if (!opts.length) opts = N.out;
+    if (!opts.length) { ai.end = true; return; }
     let m;
     if (ai.chase && distField) {
       m = opts[0];
-      for (const o of opts) if (distField[o] < distField[m]) m = o;
-      if (R() < 0.1) m = pick(opts);
+      for (const o of opts) if (distField[edges[o].b] + edges[o].len < distField[edges[m].b] + edges[m].len) m = o;
+      if (R() < 0.08) m = pick(opts);
     } else {
-      const st = opts.find((o) => { const d = dirOf(n, o); return d[0] === ai.dir[0] && d[1] === ai.dir[1]; });
-      m = st !== undefined && R() < 0.55 ? st : pick(opts);
+      const big = opts.filter((o) => edges[o].ci !== 8 && edges[o].ci !== 7);
+      const pool = big.length && R() < 0.85 ? big : opts;
+      let st = pool[0], bd = -2;
+      for (const o of pool) { const dd = edges[o].dx * e.dx + edges[o].dy * e.dy; if (dd > bd) { bd = dd; st = o; } }
+      m = R() < 0.55 ? st : pick(pool);
     }
-    const d2 = dirOf(n, m), p = cornerPt(n, ai.dir, d2);
-    p.turn = d2[0] !== ai.dir[0] || d2[1] !== ai.dir[1];
-    ai.from = n; ai.to = m; ai.dir = d2;
-    p.st = { from: n, to: m, dir: d2 };
+    const e2 = edges[m], p = joinPt(e, e2);
+    p.turn = e.dx * e2.dx + e.dy * e2.dy < 0.85;
+    p.edge = m; p.from = ai.edge;
     ai.wps.push(p);
+    ai.edge = m;
   }
 }
 
 function aiReroute(c) {
-  const n = nearestNode(c.x, c.y), N = nodes[n];
-  let m = N.nb[0];
-  if (c.ai.chase && distField) { for (const o of N.nb) if (distField[o] < distField[m]) m = o; }
-  else m = pick(N.nb);
-  const d = dirOf(n, m);
-  c.ai.from = n; c.ai.to = m; c.ai.dir = d;
-  c.ai.wps = [{ x: N.px, y: N.py, turn: true, st: { from: n, to: m, dir: d } }];
+  let best = -1, bd = Infinity;
+  const cs = Math.cos(c.a), sn = Math.sin(c.a);
+  for (const k of edgesNear(c.x, c.y, 400)) {
+    const e = edges[k], A = nodes[e.a];
+    const t = clamp((c.x - A.px) * e.dx + (c.y - A.py) * e.dy, 0, e.len);
+    const qx = A.px + e.dx * t, qy = A.py + e.dy * t;
+    const d = dist2(c.x, c.y, qx, qy) - (e.dx * cs + e.dy * sn) * 400;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best < 0) best = nodes[nearestNode(c.x, c.y)].out[0] ?? 0;
+  c.ai.edge = best; c.ai.wps = []; c.ai.end = false;
+  const e = edges[best], B = nodes[e.b], l = laneOf(e);
+  c.ai.wps.push({ x: B.px + l.nx, y: B.py + l.ny, turn: true, edge: best });
   aiExtend(c);
 }
 
 function blockedAhead(c) {
-  const cs = Math.cos(c.a), sn = Math.sin(c.a), look = c.t.w / 2 + 20 + Math.max(0, c.fwd) * 0.12;
+  const cs = Math.cos(c.a), sn = Math.sin(c.a), look = c.t.w / 2 + 18 + Math.max(0, c.fwd) * 0.12;
   const ax = c.x + cs * look, ay = c.y + sn * look;
   for (const o of cars) {
     if (o === c || Math.abs(o.x - ax) > 60 || Math.abs(o.y - ay) > 60) continue;
-    if (dist(o.x, o.y, ax, ay) < o.t.h / 2 + 14 + (o.t.w > 60 ? 20 : 0)) return true;
+    if (dist(o.x, o.y, ax, ay) < o.t.h / 2 + 12 + (o.t.w > 60 ? 20 : 0)) return true;
   }
-  for (const p of peds) if (p.state !== 'down' && Math.abs(p.x - ax) < 22 && Math.abs(p.y - ay) < 22) return true;
-  if (player.onFoot && dist(player.x, player.y, ax, ay) < 24) return true;
+  for (const p of peds) if (p.state !== 'down' && Math.abs(p.x - ax) < 20 && Math.abs(p.y - ay) < 20) return true;
+  if (player.onFoot && dist(player.x, player.y, ax, ay) < 22) return true;
   return false;
 }
 
 function aiDrive(c, dt) {
   const ai = c.ai;
   aiExtend(c);
+  if (!ai.wps.length) { carPhysics(c, 0, 0, true, dt); if (!onScreen(c.x, c.y, 100)) c.remove = true; return; }
   let wp = ai.wps[0], d = dist(c.x, c.y, wp.x, wp.y);
   const cs = Math.cos(c.a), sn = Math.sin(c.a);
-  if (d < 22 || (d < 60 && (wp.x - c.x) * cs + (wp.y - c.y) * sn < 0)) {
-    ai.wps.shift(); aiExtend(c); wp = ai.wps[0]; d = dist(c.x, c.y, wp.x, wp.y);
+  const fe = edges[wp.from ?? wp.edge];
+  if (d < 18 || (d < 90 && fe && (c.x - wp.x) * fe.dx + (c.y - wp.y) * fe.dy > 0)) {
+    ai.wps.shift(); aiExtend(c);
+    if (!ai.wps.length) return;
+    wp = ai.wps[0]; d = dist(c.x, c.y, wp.x, wp.y);
   }
   let tx = wp.x, ty = wp.y, vdes = ai.cruise;
-  // La policía persigue directamente si te ve
   if (ai.chase && !player.dead) {
     const P = player.car || player, dp = dist(c.x, c.y, P.x, P.y);
     if (dp < 340 && lineOfSight(c.x, c.y, P.x, P.y)) {
@@ -266,7 +282,10 @@ function aiDrive(c, dt) {
     } else if (ai.direct) { ai.direct = false; aiReroute(c); wp = ai.wps[0]; tx = wp.x; ty = wp.y; d = dist(c.x, c.y, tx, ty); }
   }
   if (!ai.direct) {
-    if (wp.turn) vdes = Math.min(vdes, (ai.chase ? 95 : 55) + d * (ai.chase ? 1.3 : 0.9));
+    // frenar antes de las curvas cerradas
+    let turnAhead = wp.turn ? d : Infinity;
+    if (ai.wps[1] && ai.wps[1].turn) turnAhead = Math.min(turnAhead, d + dist(wp.x, wp.y, ai.wps[1].x, ai.wps[1].y));
+    if (turnAhead < Infinity) vdes = Math.min(vdes, (ai.chase ? 90 : 55) + turnAhead * (ai.chase ? 1.3 : 0.9));
     if (c.ignore > 0) c.ignore -= dt;
     else if (!ai.chase && blockedAhead(c)) {
       vdes = 0; c.wait = (c.wait || 0) + dt;
@@ -275,30 +294,36 @@ function aiDrive(c, dt) {
     } else c.wait = 0;
   }
   const da = angDiff(c.a, Math.atan2(ty - c.y, tx - c.x));
-  if (Math.abs(da) > 0.9 && !ai.direct) vdes = Math.min(vdes, 70);
+  if (Math.abs(da) > 0.9 && !ai.direct) vdes = Math.min(vdes, 60);
   let steer = clamp(da * 2.4, -1, 1), thr = c.fwd < vdes - 10 ? 1 : c.fwd > vdes + 15 ? -1 : 0;
   if (vdes === 0 && c.fwd < 18) thr = 0;
-  // Atascado: marcha atrás un momento
   if (vdes > 30 && Math.abs(c.fwd) < 12) c.stuck += dt; else c.stuck = Math.max(0, c.stuck - dt);
-  if (c.stuck > 1.6) { c.rev = 0.9; c.stuck = 0; c.stuckN = (c.stuckN || 0) + 1; }
+  if (c.stuck > 1.6) { c.rev = 0.9; c.stuck = 0; c.stuckN = (c.stuckN || 0) + 1; if (c.stuckN % 3 === 0) aiReroute(c); }
   if (c.rev > 0) { c.rev -= dt; thr = -1; steer = -steer; }
   carPhysics(c, thr, steer, false, dt);
 }
 
 function spawnTrafficCar(cam, police) {
-  for (let k = 0; k < 12; k++) {
-    const n = (R() * nodes.length) | 0, N = nodes[n];
-    const d = dist(N.px, N.py, cam.x, cam.y);
-    if (d < 500 || d > 1300) continue;
-    const m = pick(N.nb), d2 = dirOf(n, m), M = nodes[m], t = rr(0.25, 0.75);
-    const x = lerp(N.px, M.px, t) - d2[1] * T / 2, y = lerp(N.py, M.py, t) + d2[0] * T / 2;
-    if (onScreen(x, y, 80)) continue;
-    if (cars.some((o) => dist(o.x, o.y, x, y) < 90)) continue;
-    const type = police ? 'policia' : pickType();
-    const c = makeCar(type, x, y, Math.atan2(d2[1], d2[0]));
+  const cand = edgesNear(cam.x, cam.y, 1300);
+  if (!cand.length) return null;
+  for (let k = 0; k < 14; k++) {
+    const id = pick(cand), e = edges[id], A = nodes[e.a];
+    if (e.ci === 8 || e.len < 30) continue;
+    const t = rr(0.2, 0.8) * e.len, l = laneOf(e);
+    const x = A.px + e.dx * t + l.nx, y = A.py + e.dy * t + l.ny;
+    const d = dist(x, y, cam.x, cam.y);
+    if (d < 520 || d > 1300 || onScreen(x, y, 80)) continue;
+    if (cars.some((o) => dist(o.x, o.y, x, y) < 80)) continue;
+    let type = police ? 'policia' : pickType();
+    if ((type === 'bus' || type === 'furgoneta') && e.ci >= 6) type = 'compacto';
+    if (type === 'tractor' && dist(x, y, CITY.x, CITY.y) < 900 * PXM) type = 'berlina';
+    const c = makeCar(type, x, y, Math.atan2(e.dy, e.dx));
     c.driver = type === 'policia' ? 'cop' : 'npc';
-    c.ai = { from: n, to: m, dir: d2, wps: [], cruise: type === 'tractor' ? 75 : type === 'bus' ? 105 : rr(115, 175), chase: false };
+    const base = CRUISE[e.ci] || 100;
+    c.ai = { edge: id, wps: [], cruise: type === 'tractor' ? 70 : type === 'bus' ? Math.min(base, 105) : base * rr(0.85, 1.15), chase: false };
     if (police) { c.ai.chase = true; c.ai.cruise = c.t.max * 0.8; }
+    const B = nodes[e.b];
+    c.ai.wps.push({ x: B.px + l.nx, y: B.py + l.ny, turn: false, edge: id });
     c.vx = Math.cos(c.a) * c.ai.cruise * 0.6; c.vy = Math.sin(c.a) * c.ai.cruise * 0.6;
     return c;
   }
@@ -306,7 +331,7 @@ function spawnTrafficCar(cam, police) {
 }
 
 // ---------------- Peatones ----------------
-const pedOk = (t, flee) => t === WALK || t === PLAZA || t === PARK || t === GRASS || t === FIELD || (flee && t === ROAD);
+const pedOk = (t, flee) => t === WALK || t === PLAZA || t === PARK || t === GROUND || t === PITCH || (flee && t !== BLD && t !== WATER);
 
 function knockPed(p, ang, force) {
   if (p.state === 'down') return;
@@ -368,10 +393,10 @@ function updatePed(p, dt) {
 }
 
 function spawnPed(cam) {
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 30; k++) {
     const a = R() * TAU, d = rr(450, 1000), x = cam.x + Math.cos(a) * d, y = cam.y + Math.sin(a) * d;
     const t = tileAtPx(x, y);
-    if ((t === WALK || t === PLAZA || t === PARK) && !onScreen(x, y, 40)) {
+    if ((t === WALK || t === PLAZA || t === PARK) && !onScreen(x, y, 40) && !SOLID(tileAtPx(x + 10, y)) && !SOLID(tileAtPx(x - 10, y))) {
       const tx = Math.floor(x / T), ty = Math.floor(y / T);
       return makePed((tx + 0.25 + R() * 0.5) * T, (ty + 0.25 + R() * 0.5) * T, false);
     }

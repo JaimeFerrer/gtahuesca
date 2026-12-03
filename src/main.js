@@ -58,7 +58,7 @@ function respawn() {
   failMission(wasBusted ? 'Te ha pillado la Policía' : 'Has acabado en el hospital');
   if (player.car) { player.car.driver = null; player.car = null; }
   player.onFoot = true; player.hp = 100; player.wanted = 0; player.heat = 0; player.dead = false; player.busted = false;
-  const p = wasBusted ? tp(69.5, 56) : tp(25.5, 28.6);
+  const p = wasBusted ? PLACES.comisaria : PLACES.hospital;
   player.x = p.x; player.y = p.y; player.vx = player.vy = 0;
   for (const c of cars) if (c.ai) c.ai.chase = false;
   for (const q of peds) if (q.cop) q.remove = true;
@@ -207,7 +207,7 @@ function updatePlayer(dt) {
       }
     }
   }
-  player.x = clamp(player.x, 20, MW * T - 20); player.y = clamp(player.y, 20, MH * T - 20);
+  player.x = clamp(player.x, 20, WORLD_W - 20); player.y = clamp(player.y, 20, WORLD_H - 20);
   if (player.hp <= 0) die();
   // Recogidas
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -224,7 +224,7 @@ function updatePlayer(dt) {
   for (const p of pickups) if (p.wait > 0) p.wait -= dt;
   // Taller Pinta y Pinta
   const c = player.car;
-  if (c && inRect(c, LM.taller) && Math.abs(c.fwd) < 160) {
+  if (c && inZone(c, ZONES[0]) && Math.abs(c.fwd) < 160) {
     if (!game.inTaller && (player.wanted > 0 || c.hp < c.t.hp)) {
       const free = mission && mission.def.id === 'concejal';
       if (player.money >= 100 || free) {
@@ -281,7 +281,7 @@ function updateWorld(dt) {
   if (player.wanted > 0 && !player.dead && !player.busted) {
     fieldT -= dt;
     if (fieldT < 0 || !distField) { fieldT = 0.6; computeDistField(P.x, P.y); }
-    for (const c of cars) if (c.driver === 'cop' && c.ai && !c.ai.chase && dist(c.x, c.y, P.x, P.y) < 1000) { c.ai.chase = true; c.ai.cruise = c.t.max * 0.8; if (c.ai.wps[0]) { c.ai.wps.length = 1; Object.assign(c.ai, c.ai.wps[0].st); } }
+    for (const c of cars) if (c.driver === 'cop' && c.ai && !c.ai.chase && dist(c.x, c.y, P.x, P.y) < 1000) { c.ai.chase = true; c.ai.cruise = c.t.max * 0.8; if (c.ai.wps[0]) { c.ai.wps.length = 1; c.ai.edge = c.ai.wps[0].edge; } }
     copSpawnT -= dt;
     const want = [0, 1, 2, 3, 4, 6][player.wanted];
     const chasing = cars.filter((c) => c.driver === 'cop' && c.ai && c.ai.chase).length;
@@ -334,7 +334,7 @@ function updateWorld(dt) {
 function updateCamera(dt) {
   const P = player.car || player;
   const sp = Math.hypot(P.vx || 0, P.vy || 0);
-  const base = clamp(Math.min(W, H) / 880, 0.58, 1.1);
+  const base = clamp(Math.min(W, H) / 900, 0.45, 1.05);
   const zt = base * (player.car ? clamp(1 - sp / 1300, 0.62, 1) * 0.92 : 1.12);
   cam.z = lerp(cam.z, zt, 1 - Math.exp(-2 * dt));
   const tx = P.x + (P.vx || 0) * 0.45, ty = P.y + (P.vy || 0) * 0.45;
@@ -376,11 +376,22 @@ function render() {
 
 let miniCv = null;
 function buildMini() {
-  miniCv = document.createElement('canvas'); miniCv.width = MW; miniCv.height = MH;
-  const m = miniCv.getContext('2d'), img = m.createImageData(MW, MH);
-  const pal = { [GRASS]: [140, 176, 88], [ROAD]: [235, 232, 222], [WALK]: [140, 136, 128], [BLD]: [96, 92, 88], [WATER]: [61, 141, 176], [PARK]: [100, 160, 70], [PLAZA]: [210, 190, 150], [LAND]: [196, 150, 90], [FIELD]: [180, 170, 100] };
-  for (let i = 0; i < MW * MH; i++) { const c = pal[tiles[i]] || [0, 0, 0]; img.data.set([c[0], c[1], c[2], 255], i * 4); }
-  m.putImageData(img, 0, 0);
+  const k = 0.05;
+  miniCv = document.createElement('canvas'); miniCv.width = Math.ceil(WORLD_W * k); miniCv.height = Math.ceil(WORLD_H * k);
+  const m = miniCv.getContext('2d');
+  m.setTransform(k, 0, 0, k, 0, 0);
+  const all = { l: 0, t: 0, r: WORLD_W, b: WORLD_H };
+  frameStamp++;
+  m.fillStyle = '#b9ae78'; m.fillRect(0, 0, WORLD_W, WORLD_H);
+  for (const a of query(IX.areas, all)) { m.fillStyle = AREA_COL[a.type]; m.fill(a.path); }
+  m.lineJoin = m.lineCap = 'round';
+  for (const w of query(IX.water, all)) { m.strokeStyle = '#3d8db0'; m.lineWidth = Math.max(w.w, 40); m.stroke(w.path); }
+  m.fillStyle = '#7d756c';
+  for (const b of query(IX.blds, all)) m.fill(b.path);
+  for (const r of query(IX.roads, all)) {
+    if (DRAW_ORDER[r.cls] === undefined) continue;
+    m.strokeStyle = DRAW_ORDER[r.cls] >= 4 ? '#fff6dc' : '#efe8d6'; m.lineWidth = Math.max(r.w * 1.3, DRAW_ORDER[r.cls] >= 4 ? 110 : 70); m.stroke(r.path);
+  }
 }
 
 function blips() {
@@ -388,8 +399,8 @@ function blips() {
   if (!mission) { const d = MISSIONS[story.next]; if (d) out.push({ x: d.at.x, y: d.at.y, c: '#ffcf2e', big: true }); }
   else for (const t of mission.targets) if (!t.done) out.push({ x: t.x, y: t.y, c: t.herb ? '#5fd46a' : '#ffcf2e', big: true });
   if (player.wanted > 0) for (const c of cars) if (c.driver === 'cop' && c.ai && c.ai.chase) out.push({ x: c.x, y: c.y, c: Math.floor(game.time * 6) % 2 ? '#3a7bff' : '#ff3030' });
-  out.push({ x: LM.taller.x * T + 100, y: LM.taller.y * T + 100, c: '#ff5aa0', icon: 'P' });
-  out.push({ x: 25.5 * T, y: 28 * T, c: '#2c8a4b', icon: 'H' });
+  out.push({ x: ZONES[0].x, y: ZONES[0].y, c: '#ff5aa0', icon: 'P' });
+  out.push({ x: PLACES.hospital.x, y: PLACES.hospital.y, c: '#2c8a4b', icon: 'H' });
   return out;
 }
 
@@ -447,11 +458,11 @@ function drawHUD() {
   if (!game.bigMap) {
     c.save();
     c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fillStyle = '#20242a'; c.fill(); c.clip();
-    const sc = 3.2, P = player.car || player;
-    c.imageSmoothingEnabled = false;
-    c.drawImage(miniCv, mx - (P.x / T) * sc, my - (P.y / T) * sc, MW * sc, MH * sc);
+    const sc = 0.028, P = player.car || player;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(miniCv, mx - P.x * sc, my - P.y * sc, WORLD_W * sc, WORLD_H * sc);
     for (const b of blips()) {
-      let bx = mx + (b.x - P.x) / T * sc, by2 = my + (b.y - P.y) / T * sc;
+      let bx = mx + (b.x - P.x) * sc, by2 = my + (b.y - P.y) * sc;
       const d = Math.hypot(bx - mx, by2 - my);
       if (d > mr - 7) { bx = mx + (bx - mx) * (mr - 7) / d; by2 = my + (by2 - my) * (mr - 7) / d; }
       c.fillStyle = b.c; c.beginPath(); c.arc(bx, by2, b.big ? 5 : 3.5, 0, TAU); c.fill();
@@ -512,15 +523,21 @@ function drawHUD() {
 }
 
 function drawBigMap() {
-  const c = ctx, s = Math.min((W - 40) / MW, (H - 40) / MH), ox = (W - MW * s) / 2, oy = (H - MH * s) / 2;
-  c.fillStyle = 'rgba(10,10,14,.8)'; c.fillRect(0, 0, W, H);
-  c.imageSmoothingEnabled = false; c.drawImage(miniCv, ox, oy, MW * s, MH * s);
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 ' + clamp(s * 3.2, 9, 13) + 'px Archivo, sans-serif';
-  for (const L of LANDMARKS) if (L.short !== '' && L.name && L.kind !== 'pad') outlineText(L.short || L.name, ox + (L.x + L.w / 2) * s, oy + (L.y + L.h / 2) * s, '#fff');
-  for (const b of blips()) { c.fillStyle = b.c; c.beginPath(); c.arc(ox + b.x / T * s, oy + b.y / T * s, 5, 0, TAU); c.fill(); }
+  const c = ctx, s = Math.min((W - 30) / WORLD_W, (H - 30) / WORLD_H), ox = (W - WORLD_W * s) / 2, oy = (H - WORLD_H * s) / 2;
+  c.fillStyle = 'rgba(10,10,14,.85)'; c.fillRect(0, 0, W, H);
+  c.imageSmoothingEnabled = true; c.drawImage(miniCv, ox, oy, WORLD_W * s, WORLD_H * s);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 ' + clamp(W / 90, 10, 15) + 'px Archivo, sans-serif';
+  for (const p of PLACES_N) outlineText(p.name, ox + p.x * s, oy + p.y * s, '#ffe9b0');
+  c.font = '600 ' + clamp(W / 120, 9, 12) + 'px Archivo, sans-serif';
+  for (const [k, n] of [['estacion', 'Estación'], ['alcoraz', 'El Alcoraz'], ['hospital', 'Hospital San Jorge'], ['servet', 'Parque Miguel Servet'], ['toros', 'Plaza de Toros'], ['casino', 'Círculo Oscense']])
+    outlineText(n, ox + PLACES[k].x * s, oy + PLACES[k].y * s + 14, '#fff');
+  for (const z of ZONES) outlineText(z.name, ox + z.x * s, oy + z.y * s + 14, '#ffcf2e');
+  for (const b of blips()) { c.fillStyle = b.c; c.beginPath(); c.arc(ox + b.x * s, oy + b.y * s, 5, 0, TAU); c.fill(); }
   const P = player.car || player;
-  c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ox + P.x / T * s, oy + P.y / T * s, 6, 0, TAU); c.fill(); c.stroke();
-  c.font = '18px Bungee, Archivo, sans-serif'; outlineText('Huesca', W / 2, oy + 16, '#ffcf2e');
+  c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ox + P.x * s, oy + P.y * s, 6, 0, TAU); c.fill(); c.stroke();
+  c.font = '18px Bungee, Archivo, sans-serif'; outlineText('Huesca', W / 2, oy + 18, '#ffcf2e');
+  c.font = '500 11px Archivo, sans-serif'; outlineText('Mapa © colaboradores de OpenStreetMap', W / 2, oy + WORLD_H * s - 12, '#ddd');
 }
 
 function outlineText(t, x, y, col, lw) {
@@ -546,13 +563,15 @@ function wrap(text, maxw) {
 // ---------------- Arranque ----------------
 function seedWorld() {
   for (let i = 0; i < 30; i++) { const p = randomTile([WALK, PLAZA]); pickups.push({ type: 'money', x: p.x, y: p.y, v: pick([20, 50, 50, 100]), respawn: 90 }); }
-  for (const [x, y] of [[27, 28.6], [58, 69], [24, 80], [12.5, 85.6], [76, 51.5]]) pickups.push({ type: 'health', ...tp(x, y), respawn: 60 });
-  const c = makeCar('compacto', 64 * T, 73.55 * T, 0, '#d23b3b'); c.keep = true;
+  for (const k of ['hospital', 'navarra', 'servet', 'alcoraz', 'comisaria']) { const q = PLACES[k]; pickups.push({ type: 'health', ...nearOpen(q.x + 40, q.y + 40, [WALK, PLAZA, PARK]), respawn: 60 }); }
+  player.x = PLACES.estacion.x; player.y = PLACES.estacion.y;
+  const cp = nearOpen(player.x + 70, player.y + 20, [PLAZA, PARKING, ROAD, GROUND]);
+  const c = makeCar('compacto', cp.x, cp.y, 0, '#d23b3b'); c.keep = true;
   cam.x = player.x; cam.y = player.y;
   for (let i = 0; i < 30; i++) spawnTrafficCar({ x: cam.x + rr(-300, 300), y: cam.y + rr(-300, 300) }, false);
   for (let i = 0; i < 40; i++) spawnPed({ x: cam.x, y: cam.y });
   // Unos peatones ya a la vista en la Estación
-  for (let i = 0; i < 8; i++) { const p = makePed((57 + R() * 9) * T, 73.5 * T, false); }
+  for (let i = 0; i < 8; i++) { const q = nearOpen(player.x + rr(-150, 150), player.y + rr(-100, 100), [WALK, PLAZA]); makePed(q.x, q.y, false); }
 }
 
 function startGame() {
@@ -563,7 +582,7 @@ function startGame() {
   const coarse = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   touch.shown = coarse;
   document.getElementById('touch').hidden = !coarse;
-  player.x = 60 * T; player.y = 73.6 * T;
+  player.x = PLACES.estacion.x; player.y = PLACES.estacion.y;
   cam.x = player.x; cam.y = player.y;
   const next = MISSIONS[story.next];
   if (next) dialog('Nacho', story.next === 0 ? 'Huesca, tres años después. La Tía Pilar me espera en la Plaza López Allué. Hay un coche rojo aquí al lado…' : 'De vuelta en Huesca. Siguiente encargo: ' + next.title + '. Sigue el punto amarillo del mapa.', 8);
@@ -577,7 +596,7 @@ function frame(now) {
     game.time += dt; game.clock = (game.clock + dt * 2) % 1440; game.hour = game.clock / 60;
     // Paseo de cámara por el Casco Antiguo
     const a = game.time * 0.05;
-    cam.x = (55 + Math.cos(a) * 9) * T; cam.y = (50 + Math.sin(a) * 7) * T;
+    cam.x = PLACES.catedral.x + Math.cos(a) * 1800; cam.y = PLACES.catedral.y + 600 + Math.sin(a) * 1400;
     cam.z = clamp(Math.min(W, H) / 880, 0.58, 1.1) * 0.85;
     spawnT -= dt;
     if (spawnT < 0) { spawnT = 0.3; if (cars.length < 26) spawnTrafficCar(cam, false); if (peds.length < 40) spawnPed(cam); }
@@ -603,6 +622,7 @@ function frame(now) {
 function boot(data) {
   resize();
   genMap();
+  setupPlaces();
   buildMini();
   load(data);
   seedWorld();

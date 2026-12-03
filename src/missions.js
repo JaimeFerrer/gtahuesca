@@ -1,18 +1,46 @@
 // Historia: Nacho vuelve a Huesca después de tres años en Zaragoza
-const tp = (x, y) => ({ x: x * T, y: y * T });
+// Lugares reales de Huesca (posiciones sacadas de OpenStreetMap)
 const story = { next: 0 };
 let mission = null;
+const PLACES = {};
+const ZONES = [];
+const OPEN = [WALK, PLAZA, ROAD, PARKING, GROUND];
+function setupPlaces() {
+  const at = (name, types) => nearOpen(poiPos(name).x, poiPos(name).y, types || OPEN);
+  const m = (x, y) => ({ x: x * PXM, y: y * PXM });
+  PLACES.catedral = poiPos('Iglesia Catedral de la Transfiguración del Señor');
+  CITY = { x: PLACES.catedral.x, y: PLACES.catedral.y + 200 * PXM };
+  PLACES.allue = at('Plaza de López Allué', [PLAZA, WALK]);
+  PLACES.plazaCat = at('Plaza de la Catedral', [PLAZA, WALK, ROAD]);
+  PLACES.navarra = at('Plaza de Navarra', [PLAZA, WALK, ROAD]);
+  PLACES.olimpia = at('Teatro Olimpia', [WALK, PLAZA]);
+  PLACES.casino = at('Edificio del Círculo Oscense', [WALK, PLAZA]);
+  PLACES.estacion = at('Estación Intermodal de Huesca', [WALK, PLAZA, PARKING]);
+  PLACES.hospital = at('Hospital San Jorge', [WALK, ROAD, PARKING]);
+  PLACES.alcoraz = at('Estadio El Alcoraz', [WALK, ROAD, PARKING]);
+  PLACES.servet = at('Parque Miguel Servet', [WALK, PARK, PLAZA]);
+  PLACES.comisaria = at('Comisaría Provincial de Policía', [WALK, PLAZA]);
+  PLACES.toros = poiPos('Plaza de Toros de Huesca');
+  // Lugares inventados para el juego, en sitios reales
+  PLACES.taller = nearOpen(1985 * PXM, 3035 * PXM, [ROAD, PARKING, GROUND]);   // zona de talleres de La Encarnación
+  PLACES.escondite = nearOpen(4030 * PXM, 700 * PXM, [TRACK, FIELD, GRASS, ROAD]); // camino de Montearagón
+  ZONES.length = 0;
+  ZONES.push({ ...PLACES.taller, r: 13 * PXM, name: 'Taller Pinta y Pinta', short: 'PINTA Y PINTA', fill: '#5a5d63', stroke: '#f2c200' });
+  ZONES.push({ ...PLACES.escondite, r: 16 * PXM, name: 'Masía del Saso', short: 'MASÍA', fill: '#a8734a', stroke: '#5b3a1e' });
+  PLACES.race = HDATA.race.map(([x, y]) => nearOpen(x * PXM, y * PXM, [ROAD, PLAZA, WALK]));
+}
+const inZone = (p, z) => dist(p.x, p.y, z.x, z.y) < z.r;
 
 const MISSIONS = [
   {
-    id: 'trenzas', title: 'Trenzas calientes', giver: 'Tía Pilar', at: tp(61.5, 56), reward: 500,
+    id: 'trenzas', title: 'Trenzas calientes', giver: 'Tía Pilar', get at() { return PLACES.allue; }, reward: 500,
     intro: '¡Nacho! Tres años en Zaragoza y ni una llamada. Anda, reparte estas trenzas antes de que se enfríen: al Hospital, a la Estación y al Alcoraz.',
     start(m) {
       m.timer = 200;
       m.targets = [
-        { ...tp(25.5, 28.6), r: 46, label: 'Hospital San Jorge' },
-        { ...tp(61, 73.5), r: 46, label: 'Estación' },
-        { ...tp(20, 85.6), r: 46, label: 'El Alcoraz' },
+        { ...PLACES.hospital, r: 60, label: 'Hospital San Jorge' },
+        { ...PLACES.estacion, r: 60, label: 'Estación Intermodal' },
+        { ...PLACES.alcoraz, r: 60, label: 'El Alcoraz' },
       ];
     },
     update(m) {
@@ -23,13 +51,16 @@ const MISSIONS = [
     },
   },
   {
-    id: 'coso', title: 'Vuelta al Coso', giver: 'Paco el Cierzo', at: tp(61.5, 67), reward: 800, needCar: true,
-    intro: 'Dicen que conduces más rápido que el cierzo. Dos vueltas al Coso en menos de un minuto y los 800 pavos son tuyos.',
+    id: 'coso', title: 'Vuelta al Coso', giver: 'Paco el Cierzo', get at() { return PLACES.navarra; }, reward: 800, needCar: true,
+    intro: 'Dicen que conduces más rápido que el cierzo. Dos vueltas al Coso y la Ronda de Montearagón antes de que acabe el tiempo y los 800 pavos son tuyos.',
     start(m) {
-      const N = 38 * T + 20, E = 68 * T - 20, S = 62 * T - 20, W = 42 * T + 20;
-      const lap = [[44 * T, N], [55 * T, N], [66 * T, N], [E, 40 * T], [E, 50 * T], [E, 60 * T], [66 * T, S], [55 * T, S], [44 * T, S], [W, 60 * T], [W, 50 * T], [W, 40 * T]];
-      m.cps = [...lap, ...lap, lap[0]].map(([x, y]) => ({ x, y, r: 62 }));
-      m.i = 0; m.timer = 62;
+      const lap = PLACES.race.slice();
+      // empezar por el punto más cercano a la Plaza de Navarra
+      let k0 = 0; lap.forEach((p, i) => { if (dist(p.x, p.y, PLACES.navarra.x, PLACES.navarra.y) < dist(lap[k0].x, lap[k0].y, PLACES.navarra.x, PLACES.navarra.y)) k0 = i; });
+      const ord = lap.slice(k0 + 1).concat(lap.slice(0, k0 + 1));
+      m.lapN = ord.length;
+      m.cps = [...ord, ...ord].map((p) => ({ x: p.x, y: p.y, r: 22 * PXM }));
+      m.i = 0; m.timer = 190;
       m.targets = [m.cps[0]];
     },
     update(m) {
@@ -38,15 +69,15 @@ const MISSIONS = [
         if (m.i >= m.cps.length) return 'win';
       }
       m.targets = [m.cps[m.i]];
-      m.obj = 'Vuelta ' + Math.min(2, 1 + Math.floor(m.i / 12)) + ' de 2 · punto ' + ((m.i % 12) + 1) + ' de 12';
+      m.obj = 'Vuelta ' + Math.min(2, 1 + Math.floor(m.i / m.lapN)) + ' de 2 · punto ' + ((m.i % m.lapN) + 1) + ' de ' + m.lapN;
       if (player.onFoot) m.obj += ' · ¡sube a un coche!';
     },
   },
   {
-    id: 'concejal', title: 'El coche del concejal', giver: 'El Chato', at: tp(48, 63.5), reward: 1500,
-    intro: 'El concejal de Urbanismo ha aparcado su deportivo dorado en la Plaza de la Catedral. Me lo llevas al taller Pinta y Pinta, en la Avenida de la Paz. Ni un rasguño.',
+    id: 'concejal', title: 'El coche del concejal', giver: 'El Chato', get at() { return PLACES.olimpia; }, reward: 1500,
+    intro: 'El concejal de Urbanismo ha aparcado su deportivo dorado en la Plaza de la Catedral. Me lo llevas al taller Pinta y Pinta, en la zona de talleres de La Encarnación. Ni un rasguño.',
     start(m) {
-      m.car = makeCar('deportivo', 56 * T, 44 * T, 0, '#d4af37');
+      m.car = makeCar('deportivo', PLACES.plazaCat.x, PLACES.plazaCat.y, 0, '#d4af37');
       m.car.keep = true; m.car.hp = 140; m.timer = 0; m.phase = 0;
       m.targets = [{ x: m.car.x, y: m.car.y, r: 30, car: true }];
     },
@@ -54,10 +85,10 @@ const MISSIONS = [
       if (m.car.dead || m.car.burn) return 'fail';
       if (player.car === m.car) {
         if (m.phase === 0) { m.phase = 1; setWanted(2); toast('¡Saltan las alarmas! La Policía te busca'); }
-        const z = LM.taller;
-        m.targets = [{ x: (z.x + 2.5) * T, y: (z.y + 2.5) * T, r: 70 }];
+        const z = ZONES[0];
+        m.targets = [{ x: z.x, y: z.y, r: z.r }];
         m.obj = 'Lleva el coche dorado al taller Pinta y Pinta';
-        if (inRect(player.car, z)) return 'win';
+        if (inZone(player.car, z)) return 'win';
       } else {
         m.targets = [{ x: m.car.x, y: m.car.y, r: 30, car: true }];
         m.obj = m.phase ? 'Vuelve al coche dorado' : 'Roba el coche dorado de la Plaza de la Catedral';
@@ -66,12 +97,12 @@ const MISSIONS = [
     cleanup(m) { if (m.car) m.car.keep = false; },
   },
   {
-    id: 'albahaca', title: 'Albahaca de San Lorenzo', giver: 'Doña Encarna', at: tp(30, 65.5), reward: 1000,
+    id: 'albahaca', title: 'Albahaca de San Lorenzo', giver: 'Doña Encarna', get at() { return PLACES.servet; }, reward: 1000,
     intro: 'Que llegan las fiestas de San Lorenzo y no tengo albahaca para la peña. Tráeme seis ramitos de los que hay por la ciudad antes del chupinazo.',
     start(m) {
-      m.timer = 190; m.targets = [];
+      m.timer = 300; m.targets = [];
       while (m.targets.length < 6) {
-        const p = randomTile([WALK, PLAZA], (x, y) => m.targets.every((t) => dist(t.x, t.y, (x + 0.5) * T, (y + 0.5) * T) > 18 * T) && dist(player.x, player.y, (x + 0.5) * T, (y + 0.5) * T) > 8 * T);
+        const p = randomTile([WALK, PLAZA], (x, y) => m.targets.every((t) => dist(t.x, t.y, (x + 0.5) * T, (y + 0.5) * T) > 280 * PXM) && dist(player.x, player.y, (x + 0.5) * T, (y + 0.5) * T) > 150 * PXM, 1000 * PXM);
         m.targets.push({ ...p, r: 30, herb: true });
         if (m.targets.length > 5) break;
       }
@@ -84,24 +115,23 @@ const MISSIONS = [
     },
   },
   {
-    id: 'casino', title: 'El gran golpe del Casino', giver: 'La Baronesa', at: tp(61.5, 36.6), reward: 10000,
-    intro: 'La caja fuerte del Casino guarda la recaudación de todas las fiestas. Entras, la vacías y huyes a la masía de Montearagón. Habrá policía. Mucha.',
+    id: 'casino', title: 'El gran golpe del Casino', giver: 'La Baronesa', get at() { return PLACES.casino; }, reward: 10000,
+    intro: 'La caja fuerte del Casino guarda la recaudación de todas las fiestas. Entras, la vacías y huyes a la masía del Saso, por el camino de Montearagón. Habrá policía. Mucha.',
     start(m) {
       setWanted(4); toast('¡Alarma en el Casino! Cuatro estrellas');
       player.money += 0;
-      const z = LM.escondite;
-      m.targets = [{ x: (z.x + 2.5) * T, y: (z.y + 2) * T, r: 80 }];
+      const z = ZONES[1];
+      m.targets = [{ x: z.x, y: z.y, r: z.r }];
       m.timer = 0;
     },
     update(m) {
-      m.obj = 'Huye a la masía junto al Castillo de Montearagón';
-      if (inRect(player.car || player, LM.escondite)) return 'win';
+      m.obj = 'Huye a la masía del Saso, camino de Montearagón';
+      if (inZone(player.car || player, ZONES[1])) return 'win';
     },
   },
 ];
 
 function pIn(t) { const P = player.car || player; return dist(P.x, P.y, t.x, t.y) < t.r; }
-function inRect(p, z) { return p.x > z.x * T && p.x < (z.x + z.w) * T && p.y > z.y * T && p.y < (z.y + z.h) * T; }
 
 function updateMissions(dt) {
   if (player.dead || player.busted) return;
@@ -143,10 +173,10 @@ function endMission(win, why) {
 function failMission(why) { if (mission) endMission(false, why); }
 
 function save() {
-  try { localStorage.setItem('huesca-salvaje', JSON.stringify({ next: story.next, money: player.money })); } catch (e) { }
+  try { localStorage.setItem('huesca-salvaje-2', JSON.stringify({ next: story.next, money: player.money })); } catch (e) { }
 }
 function load(data) {
   let d = data && data.next !== undefined ? data : null;
-  if (!d) try { d = JSON.parse(localStorage.getItem('huesca-salvaje') || 'null'); } catch (e) { }
+  if (!d) try { d = JSON.parse(localStorage.getItem('huesca-salvaje-2') || 'null'); } catch (e) { }
   if (d) { story.next = clamp(d.next | 0, 0, MISSIONS.length); player.money = Math.max(0, +d.money || 200); }
 }

@@ -35,6 +35,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 #progress{font-size:14px;color:#6b5a3e}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;margin-top:16px;font-size:14px;color:#4a3d28}
 .keys b{font-weight:800;color:var(--ink);margin-right:4px}
+.osm{margin:12px 0 0;font-size:13px;color:#6b5a3e}.osm a{color:inherit}
 .tkeys{display:none;margin:14px 0 0;font-size:15px;color:#4a3d28}
 @media (pointer:coarse){.keys{display:none}.tkeys{display:block}}
 @media (max-width:520px){.keys{grid-template-columns:minmax(0,1fr)}.inner{padding:14px 16px 18px}.lead{font-size:15px;margin:8px 0 12px}}
@@ -74,8 +75,8 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
     </svg>
     <div class="inner">
       <h1>Huesca <span>Salvaje</span></h1>
-      <p class="lead">Mundo abierto en la capital del Alto Aragón. Roba coches, reparte trenzas, da vueltas al Coso y huye de la Policía hasta Montearagón.</p>
-      <div class="row"><button id="play">Jugar</button><span id="progress">5 misiones · ciudad abierta</span></div>
+      <p class="lead">La Huesca real, calle a calle: el Coso, la Catedral, el Parque Miguel Servet, el Isuela y sus sentidos únicos. Roba coches, reparte trenzas y huye de la Policía hasta Montearagón.</p>
+      <div class="row"><button id="play">Jugar</button><span id="progress">5 misiones · mapa real</span></div>
       <div class="keys">
         <span><b>WASD</b> moverse y conducir</span>
         <span><b>E</b> subir o bajar del coche</span>
@@ -86,6 +87,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
         <span><b>H</b> claxon · <b>R</b> radio</span>
         <span><b>N</b> sonido · <b>P</b> pausa</span>
       </div>
+      <p class="osm">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL)</p>
       <p class="tkeys">Joystick para andar y conducir. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches.</p>
     </div>
   </div>
@@ -108,6 +110,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 </div>
 
 <script src="src/util.js"></script>
+<script src="src/huesca-data.js"></script>
 <script src="src/map.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/entities.js"></script>

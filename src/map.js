@@ -1,14 +1,23 @@
-// La ciudad: Huesca estilizada sobre una cuadrícula de casillas
-const T = 40, MW = 116, MH = 116;
-const GRASS = 0, ROAD = 1, WALK = 2, BLD = 3, WATER = 4, PARK = 5, PLAZA = 6, LAND = 8, FIELD = 9;
-const F_H = 1, F_V = 2, F_HC = 4, F_VC = 8, F_BRIDGE = 16;
-const tiles = new Uint8Array(MW * MH);
-const flags = new Uint8Array(MW * MH);
-const lotOf = new Int16Array(MW * MH).fill(-1);
-const landOf = new Int8Array(MW * MH).fill(-1);
-const lots = [], trees = [], lamps = [];
-const nodes = [];
-const SOLID = (t) => t === BLD || t === LAND || t === WATER;
+// Huesca real a partir de OpenStreetMap (src/huesca-data.js, generado por tools/osm/build.py)
+const PXM = 8;                         // píxeles por metro
+const T = HDATA.cell * PXM;            // tamaño de casilla de colisión en píxeles (2 m)
+const MW = HDATA.gw, MH = HDATA.gh;
+const WORLD_W = HDATA.wm * PXM, WORLD_H = HDATA.hm * PXM;
+const GRASS = 0, ROAD = 1, WALK = 2, BLD = 3, WATER = 4, PARK = 5, PLAZA = 6, PITCH = 7, GROUND = 8, FIELD = 9, PARKING = 10, TRACK = 11;
+const SOLID = (t) => t === BLD || t === WATER;
+const ROAD_CLS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'link', 'track', 'pedestrian', 'footway', 'cycleway', 'path', 'steps'];
+const AREA_TYPES = ['urban', 'park', 'grass', 'forest', 'farmland', 'orchard', 'scrub', 'water', 'pitch', 'ground', 'parking', 'plaza', 'cemetery', 'pool', 'track'];
+const BLD_KINDS = ['house', 'church', 'hospital', 'police', 'school', 'industrial', 'public', 'station', 'sport', 'bull'];
+
+function unrle(b64, n, Arr) {
+  const bin = atob(b64), out = new Arr(n);
+  let i = 0, o = 0;
+  const vint = () => { let v = 0, s = 0, c; do { c = bin.charCodeAt(i++); v |= (c & 127) << s; s += 7; } while (c & 128); return v; };
+  while (i < bin.length && o < n) { const v = vint(), r = vint(); out.fill(v, o, o + r); o += r; }
+  return out;
+}
+const tiles = unrle(HDATA.tiles, MW * MH, Uint8Array);
+const tnames = unrle(HDATA.tnames, MW * MH, Uint16Array);
 
 function tileAt(tx, ty) {
   if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return BLD;
@@ -17,230 +26,182 @@ function tileAt(tx, ty) {
 const tileAtPx = (px, py) => tileAt(Math.floor(px / T), Math.floor(py / T));
 const solidPx = (px, py) => SOLID(tileAtPx(px, py));
 
-// Calles: [eje, desde, hasta, nombre]. El eje es la línea central entre los dos carriles.
-const HROADS = [
-  [8, 8, 102, 'Ronda Montearagón'],
-  [20, 8, 102, 'Avenida Pirineos'],
-  [30, 8, 102, 'Calle Tarbes'],
-  [38, 8, 42, 'Avenida Martínez de Velasco'], [38, 42, 68, 'Coso Alto'], [38, 68, 102, 'Avenida Monegros'],
-  [50, 8, 42, 'Calle San Jorge'], [50, 42, 68, 'Calle Ramiro el Monje'], [50, 68, 102, 'Calle Zaragoza'],
-  [62, 8, 42, 'Calle del Parque'], [62, 42, 68, 'Coso Bajo'], [62, 68, 102, 'Avenida de la Paz'],
-  [72, 8, 20, 'Avenida Juan XXIII'], [72, 42, 102, 'Avenida Juan XXIII'],
-  [84, 8, 102, 'Paseo Lucas Mallada'],
-  [102, 8, 102, 'Ronda Sur'],
-];
-const VROADS = [
-  [8, 8, 102, 'Ronda Oeste'],
-  [20, 8, 84, 'Avenida del Ejército'],
-  [32, 8, 62, 'Calle Valentín Carderera'], [32, 84, 102, 'Calle Valentín Carderera'],
-  [42, 8, 38, 'Paseo Ramón y Cajal'], [42, 38, 62, 'Coso Bajo'], [42, 62, 102, 'Paseo Ramón y Cajal'],
-  [55, 8, 38, 'Calle Cabestany'], [55, 50, 62, 'Calle Porches de Galicia'], [55, 62, 102, 'Calle Cabestany'],
-  [68, 8, 38, 'Avenida de los Danzantes'], [68, 38, 62, 'Coso Alto'], [68, 62, 102, 'Avenida de los Danzantes'],
-  [80, 8, 102, 'Ronda Misericordia'],
-  [92, 8, 102, 'Calle Joaquín Costa'],
-  [102, 8, 102, 'Ronda Este'],
-];
+// Convierte una lista codificada en deltas (medias unidades de metro) a píxeles
+function decPts(arr, from) {
+  const q = PXM / HDATA.q, pts = [];
+  let x = 0, y = 0;
+  for (let i = from; i + 1 < arr.length; i += 2) { x += arr[i]; y += arr[i + 1]; pts.push(x * q, y * q); }
+  return pts;
+}
+function bboxOf(p) {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { if (p[i] < l) l = p[i]; if (p[i] > r) r = p[i]; if (p[i + 1] < t) t = p[i + 1]; if (p[i + 1] > b) b = p[i + 1]; }
+  return [l, t, r, b];
+}
+function mkPath(p, close) {
+  const P = new Path2D();
+  P.moveTo(p[0], p[1]);
+  for (let i = 2; i < p.length; i += 2) P.lineTo(p[i], p[i + 1]);
+  if (close) P.closePath();
+  return P;
+}
 
-const LANDMARKS = [
-  { id: 'catedral', name: 'Catedral', x: 45, y: 40, w: 7, h: 8, kind: 'catedral', col: '#cfa66b' },
-  { id: 'plazacat', name: 'Plaza de la Catedral', short: '', x: 52, y: 40, w: 8, h: 8, kind: 'plaza', tile: PLAZA },
-  { id: 'ayto', name: 'Ayuntamiento', short: '', x: 60, y: 41, w: 5, h: 6, kind: 'ayto', col: '#c39a6a' },
-  { id: 'sanpedro', name: 'San Pedro el Viejo', short: 'San Pedro', x: 45, y: 52, w: 6, h: 7, kind: 'iglesia', col: '#c49c68' },
-  { id: 'allue', name: 'Plaza López Allué', short: 'López Allué', x: 58, y: 53, w: 7, h: 6, kind: 'porches', tile: PLAZA },
-  { id: 'toros', name: 'Plaza de Toros', short: 'Toros', x: 34, y: 53, w: 6, h: 6, kind: 'toros', col: '#d9bb8c' },
-  { id: 'navarra', name: 'Plaza de Navarra', short: 'Pza. Navarra', x: 56, y: 63, w: 11, h: 8, kind: 'navarra', tile: PLAZA },
-  { id: 'olimpia', name: 'Teatro Olimpia', short: 'Olimpia', x: 45, y: 64, w: 7, h: 6, kind: 'teatro', col: '#a8463e' },
-  { id: 'estacion', name: 'Estación Intermodal', short: 'Estación', x: 57, y: 74, w: 9, h: 8, kind: 'estacion', col: '#8fa3b0' },
-  { id: 'parque', name: 'Parque Miguel Servet', short: 'Parque M. Servet', x: 21, y: 63, w: 20, h: 20, kind: 'parque', tile: PARK },
-  { id: 'alcoraz', name: 'Estadio El Alcoraz', short: 'El Alcoraz', x: 11, y: 87, w: 18, h: 12, kind: 'estadio', col: '#9aa0a8' },
-  { id: 'hospital', name: 'Hospital San Jorge', short: 'Hospital', x: 22, y: 22, w: 8, h: 6, kind: 'hospital', col: '#e6e8ea' },
-  { id: 'comisaria', name: 'Comisaría', short: 'Comisaría', x: 70, y: 52, w: 8, h: 8, kind: 'comisaria', col: '#4f6275' },
-  { id: 'casino', name: 'Casino', x: 58, y: 32, w: 7, h: 4, kind: 'casino', col: '#e3d3b0' },
-  { id: 'congresos', name: 'Palacio de Congresos', short: 'Congresos', x: 70, y: 74, w: 8, h: 8, kind: 'congresos', col: '#dfe3e6' },
-  { id: 'campus', name: 'Campus Universitario', short: 'Campus', x: 70, y: 10, w: 8, h: 8, kind: 'campus', col: '#b5714f' },
-  { id: 'taller', name: 'Taller Pinta y Pinta', short: 'Pinta y Pinta', x: 93, y: 63, w: 5, h: 5, kind: 'taller', tile: PLAZA },
-  { id: 'castillo', name: 'Castillo de Montearagón', short: 'Montearagón', x: 106, y: 1, w: 8, h: 6, kind: 'castillo', col: '#b49a74' },
-  { id: 'masia', name: 'Masía', x: 110, y: 12, w: 3, h: 4, kind: 'masia', col: '#b8643f' },
-  { id: 'escondite', name: 'Escondite', x: 105, y: 12, w: 5, h: 4, kind: 'pad', tile: PLAZA },
-];
-const LM = {};
-LANDMARKS.forEach((l) => (LM[l.id] = l));
-const ROOF_TEJA = ['#b4553a', '#c0643f', '#a64b34', '#c97a4f', '#b86b45', '#9e4a33'];
-const ROOF_PLANA = ['#a9a39a', '#bdb6a8', '#8f8a83', '#c9c1b0', '#9a9fa6', '#b3a58f'];
-const riverX = (y) => 86 + 2 * Math.sin(y / 9);
+// Índice espacial para dibujar solo lo visible
+const SP = 2048, SPW = Math.ceil(WORLD_W / SP), SPH = Math.ceil(WORLD_H / SP);
+function makeIndex() { return { cells: Array.from({ length: SPW * SPH }, () => []), items: [], stamp: new Uint32Array(0) }; }
+function indexAdd(ix, it) {
+  const id = ix.items.length; ix.items.push(it);
+  const [l, t, r, b] = it.bb;
+  for (let cy = Math.max(0, Math.floor(t / SP)); cy <= Math.min(SPH - 1, Math.floor(b / SP)); cy++)
+    for (let cx = Math.max(0, Math.floor(l / SP)); cx <= Math.min(SPW - 1, Math.floor(r / SP)); cx++) ix.cells[cy * SPW + cx].push(id);
+}
+let frameStamp = 1;
+function query(ix, v) {
+  if (ix.stamp.length !== ix.items.length) ix.stamp = new Uint32Array(ix.items.length);
+  const out = [];
+  for (let cy = Math.max(0, Math.floor(v.t / SP)); cy <= Math.min(SPH - 1, Math.floor(v.b / SP)); cy++)
+    for (let cx = Math.max(0, Math.floor(v.l / SP)); cx <= Math.min(SPW - 1, Math.floor(v.r / SP)); cx++)
+      for (const id of ix.cells[cy * SPW + cx]) {
+        if (ix.stamp[id] === frameStamp) continue;
+        ix.stamp[id] = frameStamp;
+        const it = ix.items[id], b = it.bb;
+        if (b[2] < v.l || b[0] > v.r || b[3] < v.t || b[1] > v.b) continue;
+        out.push(it);
+      }
+  return out;
+}
+
+const IX = { areas: makeIndex(), roads: makeIndex(), blds: makeIndex(), water: makeIndex(), rails: makeIndex() };
+const trees = [], lamps = [], nodes = [], edges = [];
+const POIS = [], PLACES_N = [];
+const ROOF = ['#b4553a', '#c0643f', '#a64b34', '#c97a4f', '#b86b45', '#9e4a33', '#bdb6a8', '#a9a39a', '#c9c1b0', '#b3a58f', '#c47a4a', '#a85a3a'];
 
 function genMap() {
-  srand(2026);
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const inside = x >= 7 && x <= 102 && y >= 7 && y <= 102;
-    tiles[y * MW + x] = inside ? BLD : FIELD;
-  }
-  // Monumentos y espacios abiertos
-  LANDMARKS.forEach((L, i) => {
-    for (let y = L.y; y < L.y + L.h; y++) for (let x = L.x; x < L.x + L.w; x++) {
-      tiles[y * MW + x] = L.tile !== undefined ? L.tile : LAND;
-      landOf[y * MW + x] = i;
-    }
+  const ext = (p, m) => { const b = bboxOf(p); return [b[0] - m, b[1] - m, b[2] + m, b[3] + m]; };
+  HDATA.areas.forEach((a) => { const p = decPts(a, 1); if (p.length >= 6) indexAdd(IX.areas, { type: AREA_TYPES[a[0]], path: mkPath(p, true), bb: bboxOf(p) }); });
+  HDATA.water.forEach((a) => { const p = decPts(a, 1); if (p.length >= 4) indexAdd(IX.water, { w: a[0] / 10 * PXM, path: mkPath(p, false), bb: ext(p, 40) }); });
+  HDATA.roads.forEach((a) => {
+    const p = decPts(a, 4);
+    if (p.length < 4) return;
+    const w = a[2] / 10 * PXM;
+    indexAdd(IX.roads, { cls: ROAD_CLS[a[0]], ci: a[0], name: a[1], w, oneway: a[3] & 1, bridge: a[3] & 2, sidewalk: a[3] & 4, path: mkPath(p, false), pts: p, bb: ext(p, w + 60) });
   });
-  // Estanque del parque
-  for (let y = 63; y < 83; y++) for (let x = 21; x < 41; x++) {
-    const dx = (x + 0.5 - 33) / 4.2, dy = (y + 0.5 - 75) / 3;
-    if (dx * dx + dy * dy < 1) tiles[y * MW + x] = WATER;
-  }
-  // Río Isuela
-  for (let y = 0; y < MH; y++) {
-    const cx = riverX(y);
-    for (let x = 78; x < 96; x++) {
-      const d = Math.abs(x + 0.5 - cx), i = y * MW + x;
-      if (d < 1.7) tiles[i] = WATER;
-      else if (d < 3.4 && tiles[i] !== LAND) tiles[i] = tiles[i] === FIELD ? GRASS : PARK;
-    }
-  }
-  // Calles
-  for (const [y, x0, x1] of HROADS) for (let x = x0 - 1; x <= x1; x++) for (const row of [y - 1, y]) {
-    const i = row * MW + x;
-    if (tiles[i] === WATER) flags[i] |= F_BRIDGE;
-    tiles[i] = ROAD; flags[i] |= F_H; if (row === y) flags[i] |= F_HC;
-  }
-  for (const [x, y0, y1] of VROADS) for (let y = y0 - 1; y <= y1; y++) for (const col of [x - 1, x]) {
-    const i = y * MW + col;
-    if (tiles[i] === WATER) flags[i] |= F_BRIDGE;
-    tiles[i] = ROAD; flags[i] |= F_V; if (col === x) flags[i] |= F_VC;
-  }
-  // Aceras junto a las calles
-  const near = (x, y) => {
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tileAt(x + dx, y + dy) === ROAD) return true;
-    return false;
-  };
+  HDATA.blds.forEach((a, i) => {
+    const p = decPts(a, 1);
+    if (p.length < 6) return;
+    const kind = BLD_KINDS[a[0]];
+    const col = { church: '#cfa66b', hospital: '#e4e7ea', police: '#4f6275', school: '#b5714f', industrial: '#9ea2a6', public: '#c39a6a', station: '#8fa3b0', sport: '#a9b3bb', bull: '#d9bb8c' }[kind] || ROOF[(hash2(i, 7) * ROOF.length) | 0];
+    indexAdd(IX.blds, { kind, col, edge: shade(col, -0.25), path: mkPath(p, true), bb: ext(p, 30) });
+  });
+  HDATA.rails.forEach((a) => { const p = decPts(a, 0); if (p.length >= 4) indexAdd(IX.rails, { path: mkPath(p, false), bb: ext(p, 20) }); });
+  for (const [n, x, y, k] of HDATA.pois) { if (!POIS.some((q) => q.name === n && dist(q.x, q.y, x * PXM, y * PXM) < 150 * PXM)) POIS.push({ name: n, x: x * PXM, y: y * PXM, kind: k }); }
+  for (const [n, x, y] of HDATA.places) PLACES_N.push({ name: n, x: x * PXM, y: y * PXM });
+  // Árboles: los de OpenStreetMap y otros repartidos por parques
+  const tq = PXM / HDATA.q;
+  for (let i = 0; i < HDATA.trees.length; i += 2) trees.push({ x: HDATA.trees[i] * tq, y: HDATA.trees[i + 1] * tq, r: 18 + hash2(i, 3) * 14, c: hash2(i, 5) });
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const i = y * MW + x;
-    if (tiles[i] === BLD && near(x, y)) tiles[i] = WALK;
-    else if (tiles[i] === FIELD && near(x, y)) tiles[i] = GRASS;
-  }
-  // Camino de tierra hacia la masía
-  for (let x = 103; x < 105; x++) for (let y = 12; y < 16; y++) tiles[y * MW + x] = GRASS;
-  genLots();
-  // Árboles
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const t = tiles[y * MW + x];
-    if ((t === PARK && rnd() < 0.3) || (t === FIELD && rnd() < 0.012) || (t === GRASS && rnd() < 0.04)) {
-      trees.push({ x: (x + 0.2 + rnd() * 0.6) * T, y: (y + 0.2 + rnd() * 0.6) * T, r: 11 + rnd() * 9, c: rnd() });
-    }
+    if (tiles[y * MW + x] === PARK && hash2(x, y) < 0.012) trees.push({ x: (x + 0.5) * T, y: (y + 0.5) * T, r: 20 + hash2(y, x) * 16, c: hash2(x + 1, y) });
   }
   genGraph();
-  // Farolas en las esquinas
-  for (const n of nodes) for (const [sx, sy] of [[-1, -1], [1, 1]]) {
-    const px = n.px + sx * 1.3 * T, py = n.py + sy * 1.3 * T;
-    if (tileAtPx(px, py) === WALK) lamps.push({ x: px, y: py });
-  }
 }
 
-function genLots() {
-  const region = new Int32Array(MW * MH).fill(-1);
-  let rid = 0;
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const i = y * MW + x;
-    if (tiles[i] !== BLD || region[i] >= 0) continue;
-    const stack = [i]; region[i] = rid;
-    let x0 = x, x1 = x, y0 = y, y1 = y;
-    while (stack.length) {
-      const j = stack.pop(), jx = j % MW, jy = (j / MW) | 0;
-      if (jx < x0) x0 = jx; if (jx > x1) x1 = jx; if (jy < y0) y0 = jy; if (jy > y1) y1 = jy;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = jx + dx, ny = jy + dy;
-        if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
-        const k = ny * MW + nx;
-        if (tiles[k] === BLD && region[k] < 0) { region[k] = rid; stack.push(k); }
-      }
-    }
-    const r = rid++;
-    const split = (sx, sy, w, h) => {
-      if (w > 4 && (w >= h || h <= 4)) {
-        const c = clamp(Math.round(w / 2 + (rnd() - 0.5) * (w - 4)), 2, w - 2);
-        split(sx, sy, c, h); split(sx + c, sy, w - c, h); return;
-      }
-      if (h > 4) {
-        const c = clamp(Math.round(h / 2 + (rnd() - 0.5) * (h - 4)), 2, h - 2);
-        split(sx, sy, w, c); split(sx, sy + c, w, h - c); return;
-      }
-      const id = lots.length, teja = rnd() < 0.62;
-      const col = teja ? ROOF_TEJA[(rnd() * ROOF_TEJA.length) | 0] : ROOF_PLANA[(rnd() * ROOF_PLANA.length) | 0];
-      let n = 0;
-      for (let yy = sy; yy < sy + h; yy++) for (let xx = sx; xx < sx + w; xx++) {
-        const k = yy * MW + xx;
-        if (region[k] === r) { lotOf[k] = id; n++; }
-      }
-      if (n) lots.push({ x: sx, y: sy, w, h, col, dark: shade(col, -0.18), teja, full: n === w * h, d: rnd() });
-      else lots.push(null);
-    };
-    split(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-  }
-}
-
-// Grafo de calles para el tráfico
+// ---------------- Red de calles para el tráfico ----------------
+const NG = 512, NGW = Math.ceil(WORLD_W / NG), NGH = Math.ceil(WORLD_H / NG);
+const nodeGrid = Array.from({ length: NGW * NGH }, () => []), edgeGrid = Array.from({ length: NGW * NGH }, () => []);
 function genGraph() {
-  const map = new Map();
-  const nid = (x, y) => {
-    const k = x * 1000 + y;
-    let id = map.get(k);
-    if (id === undefined) { id = nodes.length; nodes.push({ x, y, px: x * T, py: y * T, nb: [] }); map.set(k, id); }
-    return id;
-  };
-  const link = (a, b) => { if (!nodes[a].nb.includes(b)) { nodes[a].nb.push(b); nodes[b].nb.push(a); } };
-  for (const [y, x0, x1] of HROADS) {
-    const pts = new Set([x0, x1]);
-    for (const [x, y0, y1] of VROADS) if (y >= y0 && y <= y1 && x >= x0 && x <= x1) pts.add(x);
-    const s = [...pts].sort((a, b) => a - b);
-    for (let i = 0; i + 1 < s.length; i++) link(nid(s[i], y), nid(s[i + 1], y));
+  const g = HDATA.gnodes, q = PXM / HDATA.q;
+  for (let i = 0; i < g.length; i += 2) nodes.push({ px: g[i] * q, py: g[i + 1] * q, out: [], inn: [] });
+  const e = HDATA.gedges;
+  for (let i = 0; i < e.length; i += 6) {
+    const A = nodes[e[i]], B = nodes[e[i + 1]], dx = B.px - A.px, dy = B.py - A.py, len = Math.hypot(dx, dy) || 1;
+    const w = e[i + 2] / 10 * PXM, ow = e[i + 3];
+    const id = edges.length;
+    edges.push({ a: e[i], b: e[i + 1], dx: dx / len, dy: dy / len, len, w, ow, ci: e[i + 4], name: e[i + 5], off: ow ? (w > 7 * PXM ? w / 4 : 0) : Math.min(w / 4, 2.2 * PXM) });
+    A.out.push(id); B.inn.push(id);
+    const mx = (A.px + B.px) / 2, my = (A.py + B.py) / 2;
+    const c = clamp(Math.floor(my / NG), 0, NGH - 1) * NGW + clamp(Math.floor(mx / NG), 0, NGW - 1);
+    edgeGrid[c].push(id);
   }
-  for (const [x, y0, y1] of VROADS) {
-    const pts = new Set([y0, y1]);
-    for (const [y, x0, x1] of HROADS) if (x >= x0 && x <= x1 && y >= y0 && y <= y1) pts.add(y);
-    const s = [...pts].sort((a, b) => a - b);
-    for (let i = 0; i + 1 < s.length; i++) link(nid(x, s[i]), nid(x, s[i + 1]));
-  }
+  nodes.forEach((n, i) => { nodeGrid[clamp(Math.floor(n.py / NG), 0, NGH - 1) * NGW + clamp(Math.floor(n.px / NG), 0, NGW - 1)].push(i); });
+  // Farolas en los cruces
+  nodes.forEach((n) => {
+    const nb = new Set([...n.out.map((k) => edges[k].b), ...n.inn.map((k) => edges[k].a)]);
+    if (nb.size < 3) return;
+    const w = Math.max(...n.out.map((k) => edges[k].w), 5 * PXM);
+    for (const [sx, sy] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const x = n.px + sx * (w / 2 + 2 * PXM) * 0.8, y = n.py + sy * (w / 2 + 2 * PXM) * 0.8;
+      if (tileAtPx(x, y) === WALK) { lamps.push({ x, y }); break; }
+    }
+  });
 }
 
 function nearestNode(px, py) {
   let best = 0, bd = Infinity;
-  for (let i = 0; i < nodes.length; i++) {
-    const d = dist2(px, py, nodes[i].px, nodes[i].py);
-    if (d < bd) { bd = d; best = i; }
+  const cx = Math.floor(px / NG), cy = Math.floor(py / NG);
+  for (let r = 0; r < 6 && bd === Infinity; r++) {
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= NGW || y >= NGH) continue;
+      for (const i of nodeGrid[y * NGW + x]) { const d = dist2(px, py, nodes[i].px, nodes[i].py); if (d < bd) { bd = d; best = i; } }
+    }
   }
   return best;
+}
+function edgesNear(px, py, rad) {
+  const out = [];
+  for (let y = Math.floor((py - rad) / NG); y <= Math.floor((py + rad) / NG); y++)
+    for (let x = Math.floor((px - rad) / NG); x <= Math.floor((px + rad) / NG); x++)
+      if (x >= 0 && y >= 0 && x < NGW && y < NGH) for (const k of edgeGrid[y * NGW + x]) out.push(k);
+  return out;
 }
 
 function streetAt(px, py) {
   const tx = Math.floor(px / T), ty = Math.floor(py / T);
-  const f = flags[ty * MW + tx] || 0;
-  if (tileAt(tx, ty) !== ROAD) return '';
-  if (f & F_H) for (const [y, x0, x1, n] of HROADS) if ((ty === y - 1 || ty === y) && tx >= x0 - 1 && tx <= x1) return n;
-  for (const [x, y0, y1, n] of VROADS) if ((tx === x - 1 || tx === x) && ty >= y0 - 1 && ty <= y1) return n;
-  return '';
+  if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return '';
+  const n = tnames[ty * MW + tx];
+  return n ? HDATA.names[n - 1] : '';
 }
 
 function districtAt(px, py) {
-  const tx = Math.floor(px / T), ty = Math.floor(py / T);
-  if (tx < 7 || tx > 102 || ty < 7 || ty > 102) return tx > 102 && ty < 18 ? 'Montearagón' : 'Hoya de Huesca';
-  if (tx >= 41 && tx <= 68 && ty >= 37 && ty <= 62) return 'Casco Antiguo';
-  if (tx >= 80 && tx <= 92) return 'Ribera del Isuela';
-  const c = tx < 41 ? 0 : tx <= 68 ? 1 : 2, r = ty < 37 ? 0 : ty <= 62 ? 1 : 2;
-  return [['Santo Domingo', 'Santiago', 'Perpetuo Socorro'], ['San Martín', 'Centro', 'Pirineos'], ['Encarnación', 'San Lorenzo', 'San José']][r][c];
+  let best = null, bd = Infinity;
+  for (const p of PLACES_N) { const d = dist2(px, py, p.x, p.y); if (d < bd) { bd = d; best = p; } }
+  if (!best || bd > (900 * PXM) ** 2) return 'Afueras de Huesca';
+  return best.name;
 }
 
 function lineOfSight(ax, ay, bx, by) {
-  const d = dist(ax, ay, bx, by), n = Math.ceil(d / 18);
-  for (let i = 1; i < n; i++) {
-    const t = i / n;
-    if (solidPx(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
-  }
+  const d = dist(ax, ay, bx, by), n = Math.ceil(d / 12);
+  for (let i = 1; i < n; i++) { const t = i / n; if (solidPx(ax + (bx - ax) * t, ay + (by - ay) * t)) return false; }
   return true;
 }
 
-function randomTile(types, test) {
-  for (let k = 0; k < 400; k++) {
-    const x = 9 + ((R() * 92) | 0), y = 9 + ((R() * 92) | 0);
-    if (types.includes(tiles[y * MW + x]) && (!test || test(x, y))) return { x: (x + 0.5) * T, y: (y + 0.5) * T };
+// Casilla abierta más cercana de los tipos pedidos (búsqueda en espiral)
+function nearOpen(px, py, types) {
+  const tx = Math.floor(px / T), ty = Math.floor(py / T);
+  for (let r = 0; r < 150; r++) {
+    for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) {
+      if (Math.max(Math.abs(x - tx), Math.abs(y - ty)) !== r) continue;
+      if (types.includes(tileAt(x, y))) {
+        // que tenga sitio alrededor
+        let ok = true;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (SOLID(tileAt(x + dx, y + dy))) ok = false;
+        if (ok) return { x: (x + 0.5) * T, y: (y + 0.5) * T };
+      }
+    }
   }
-  return { x: 61 * T, y: 73.5 * T };
+  return { x: px, y: py };
+}
+function poiPos(name) {
+  const p = POIS.find((q) => q.name === name) || POIS.find((q) => q.name.includes(name));
+  return p ? { x: p.x, y: p.y } : { x: WORLD_W / 2, y: WORLD_H / 2 };
+}
+
+let CITY = { x: WORLD_W / 2, y: WORLD_H / 2 };
+function randomTile(types, test, radius) {
+  const rad = radius || 1300 * PXM;
+  for (let k = 0; k < 600; k++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * rad, x = CITY.x + Math.cos(a) * d, y = CITY.y + Math.sin(a) * d;
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (types.includes(tileAt(tx, ty)) && !SOLID(tileAt(tx + 1, ty)) && !SOLID(tileAt(tx, ty + 1)) && (!test || test(tx, ty))) return { x: (tx + 0.5) * T, y: (ty + 0.5) * T };
+  }
+  return { x: CITY.x, y: CITY.y };
 }
