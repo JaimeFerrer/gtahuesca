@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Huesca Salvaje</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;800&family=Bungee&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a cheeky open-world game poster for Huesca
+   IDEA the city's own stone and roofs seen from above, cathedral gold against Pyrenean sky
+   PICTURE the live city itself, behind a small title card, with cars driving the Coso
+   COLOUR cathedral ochre #cfa66b, terracotta #b4553a, ink #1a1206, sharp yellow #ffcf2e
+   TYPE Bungee display + Archivo text
+   LAYOUT laptop: full-bleed game, card bottom-left; phone: card at bottom, touch pad and buttons */
+:root{color-scheme:dark;--ink:#1a1206;--paper:#fbf3df;--gold:#ffcf2e;--terra:#b4553a;--stone:#cfa66b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#1a1206;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+body{font:16px/1.5 Archivo,system-ui,sans-serif;color:var(--paper)}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.overlay{position:fixed;inset:0;display:flex;align-items:flex-end;padding:max(16px,env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(26,18,6,0) 35%,rgba(26,18,6,.75))}
+.card{width:min(560px,100%);background:var(--paper);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.35)}
+.card svg{display:block;width:100%;height:auto}
+.inner{padding:18px 22px 22px}
+h1{font:400 clamp(34px,7vw,52px)/1 Bungee,Archivo,sans-serif;margin:0;letter-spacing:-.01em;color:var(--ink)}
+h1 span{color:var(--terra)}
+.lead{margin:10px 0 16px;font-size:16px;max-width:46ch}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+button{font:400 18px Bungee,Archivo,sans-serif;border:0;border-radius:12px;padding:14px 26px;cursor:pointer;background:var(--gold);color:var(--ink);box-shadow:0 4px 0 #b08a12;min-height:48px}
+button:hover{filter:brightness(1.06)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b08a12}
+button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
+#progress{font-size:14px;color:#6b5a3e}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;margin-top:16px;font-size:14px;color:#4a3d28}
+.keys b{font-weight:800;color:var(--ink);margin-right:4px}
+.tkeys{display:none;margin:14px 0 0;font-size:15px;color:#4a3d28}
+@media (pointer:coarse){.keys{display:none}.tkeys{display:block}}
+@media (max-width:520px){.keys{grid-template-columns:minmax(0,1fr)}.inner{padding:14px 16px 18px}.lead{font-size:15px;margin:8px 0 12px}}
+@media (max-height:640px){.card svg{display:none}}
+#pause{align-items:center;justify-content:center;background:rgba(10,8,4,.6)}
+#pause .card{width:min(380px,100%);text-align:center}
+#pause h2{font:400 32px Bungee,Archivo,sans-serif;margin:0 0 6px}
+#touch{position:fixed;inset:0;pointer-events:none}
+#stickzone{position:absolute;left:0;bottom:0;width:55%;height:190px;pointer-events:auto}
+#stick{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35)}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,207,46,.85);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;width:74px;height:74px;padding:0;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;background:rgba(26,18,6,.7);color:var(--paper);border:2px solid rgba(255,255,255,.4);box-shadow:none}
+.tb.on{background:var(--gold);color:var(--ink)}
+#b-act{right:max(20px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:86px;height:86px;background:rgba(180,85,58,.85)}
+#b-enter{right:max(118px,calc(env(safe-area-inset-right) + 98px));bottom:max(22px,env(safe-area-inset-bottom))}
+#b-map{right:max(26px,env(safe-area-inset-right));bottom:max(126px,calc(env(safe-area-inset-bottom) + 106px));width:52px;height:52px;font-size:10px}
+#b-pause{left:50%;margin-left:-22px;top:max(12px,env(safe-area-inset-top));width:44px;height:44px;font-size:14px}
+#touch{top:0;height:auto}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Huesca Salvaje: la ciudad vista desde arriba"></canvas>
+
+<div class="overlay" id="menu">
+  <div class="card">
+    <svg viewBox="0 0 560 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cb6e0"/><stop offset="1" stop-color="#e6d3a8"/></linearGradient></defs>
+      <rect width="560" height="150" fill="url(#sky)"/>
+      <path d="M0 92 L60 58 L110 80 L170 38 L230 76 L290 46 L350 82 L420 40 L480 70 L560 50 L560 150 L0 150Z" fill="#a9bfd3"/>
+      <path d="M160 44 L170 38 L180 45 L172 47Z M410 46 L420 40 L431 47 L421 49Z" fill="#fff"/>
+      <path d="M0 112 L80 96 L150 104 L240 92 L330 102 L420 94 L560 104 L560 150 L0 150Z" fill="#c9a86e"/>
+      <g fill="#b4553a"><rect x="20" y="108" width="60" height="42"/><rect x="420" y="104" width="70" height="46"/><rect x="500" y="112" width="60" height="38"/></g>
+      <g fill="#9e4a33"><rect x="86" y="114" width="48" height="36"/><rect x="360" y="110" width="54" height="40"/></g>
+      <g fill="#cfa66b"><rect x="190" y="86" width="150" height="64"/><rect x="200" y="40" width="44" height="110"/><path d="M196 40 L222 18 L248 40Z"/><rect x="300" y="70" width="30" height="80"/></g>
+      <g fill="#8a6a3a"><rect x="214" y="56" width="16" height="22" rx="8"/><rect x="214" y="92" width="16" height="22" rx="8"/><circle cx="270" cy="112" r="16"/><rect x="258" y="128" width="24" height="22"/></g>
+      <rect x="0" y="146" width="560" height="4" fill="#1a1206"/>
+    </svg>
+    <div class="inner">
+      <h1>Huesca <span>Salvaje</span></h1>
+      <p class="lead">Mundo abierto en la capital del Alto Aragón. Roba coches, reparte trenzas, da vueltas al Coso y huye de la Policía hasta Montearagón.</p>
+      <div class="row"><button id="play">Jugar</button><span id="progress">5 misiones · ciudad abierta</span></div>
+      <div class="keys">
+        <span><b>WASD</b> moverse y conducir</span>
+        <span><b>E</b> subir o bajar del coche</span>
+        <span><b>Espacio</b> disparar o freno de mano</span>
+        <span><b>Clic</b> apuntar y disparar</span>
+        <span><b>Mayús</b> correr</span>
+        <span><b>M</b> mapa de Huesca</span>
+        <span><b>H</b> claxon · <b>R</b> radio</span>
+        <span><b>N</b> sonido · <b>P</b> pausa</span>
+      </div>
+      <p class="tkeys">Joystick para andar y conducir. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches.</p>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="pause" hidden>
+  <div class="card"><div class="inner">
+    <h2>Pausa</h2>
+    <p class="lead" style="margin-inline:auto">Sigue el punto amarillo para la siguiente misión. Con estrellas, el taller Pinta y Pinta te deja limpio por 100 €.</p>
+    <button id="resume">Seguir</button>
+  </div></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stickzone"><div id="stick"><div id="knob"></div></div></div>
+  <button class="tb" id="b-act">Disparo<br>Freno</button>
+  <button class="tb" id="b-enter">Subir<br>Bajar</button>
+  <button class="tb" id="b-map">Mapa</button>
+  <button class="tb" id="b-pause">II</button>
+</div>
+
+<script src="src/util.js"></script>
+<script src="src/map.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/entities.js"></script>
+<script src="src/missions.js"></script>
+<script src="src/render.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
