@@ -35,7 +35,7 @@ y visita `http://localhost:8000`.
 | H | Claxon |
 | M / N / P | Mapa / sonido / pausa |
 
-**Mando de PlayStation** (o cualquier mando estándar): stick izquierdo para moverte y conducir, derecho para mirar, R2 disparar o acelerar, L2 apuntar o frenar, ✕ correr o freno de mano (subir en helicóptero), □ saltar (bajar en helicóptero), △ subir o bajar, ○ puñetazo, L1/R1 arma o emisora, R3 vista, Create mapa y Options pausa.
+**Mando de PlayStation** (o cualquier mando estándar): stick izquierdo para moverte y conducir, derecho para mirar, R2 disparar o acelerar, L2 apuntar o frenar, ✕ correr o freno de mano, □ saltar, en el helicóptero R2 sube y L2 baja, △ subir o bajar, ○ puñetazo, L1/R1 arma o emisora, R3 vista, Create mapa y Options pausa.
 
 En móvil aparecen un joystick y botones táctiles (disparo, subir/bajar, saltar, arma, vista y bajar en el helicóptero); arrastrando en la pantalla se mueve la cámara.
 
@@ -46,8 +46,10 @@ En móvil aparecen un joystick y botones táctiles (disparo, subir/bajar, saltar
 - **Talleres (T)**: el Pinta y Pinta y varios talleres mecánicos reales reparan el coche, lo pintan y te quitan las estrellas por 100 €.
 - **Casa de Nacho (C)**: en el Casco Antiguo. Entrar guarda la partida (misiones, dinero, armas, munición y hora) y te cura.
 - **Pedir en los locales**: delante de un bar, cafetería, restaurante, panadería, pastelería, farmacia, hotel, tienda de ropa, peluquería o tienda de deportes real, pulsa F para pedir: una caña y una tapa, un café con trenza de Huesca, el menú del día, un pastel ruso, un botiquín… Cuestan dinero y te curan. La ropa nueva te quita una estrella.
-- **Fútbol en El Alcoraz**: en la puerta del estadio (F en el mapa) pulsa F para jugar un partido de 11 contra 11, Azulgranas contra Visitantes, con cámara de televisión. 90 minutos en 4 reales. WASD para moverte, Mayús para correr, E para pasar, Espacio o clic para tirar (o hacer una entrada sin balón) y Q para cambiar de jugador; con mando, ✕ pase, ○ tiro, □ cambio y R1 correr. Cada gol da 50 € y ganar, 300 €.
-- **Menú**: continuar o empezar de cero, lista de misiones, controles y ajustes (calidad gráfica, sensibilidad del ratón y volumen).
+- **Fútbol en El Alcoraz**: en la puerta del estadio (F en el mapa) pulsa F para jugar un partido de 11 contra 11, Azulgranas contra Visitantes, con cámara de televisión. 90 minutos en 4 reales. WASD para moverte, Mayús para correr, E para pasar (sin balón, mantenlo para presionar), Espacio o clic mantenido para cargar el tiro (sin balón, entrada), R pase al hueco, C centro, Q cambiar de jugador y Z para que presione un compañero. Con mando: ✕ pase o presionar, ○ tiro (mantén) o entrada, △ pase al hueco, □ centro, R1 sprint, L1 cambio y R2 que presione un compañero. Cada gol da 50 € y ganar, 300 €.
+- **Menú**: continuar o empezar de cero, misiones, controles, ajustes, acerca del mundo y créditos.
+- **Pausa**: continuar, mapa, «Ir a…» (viaje rápido a la Estación, la Catedral, el Coso, el Parque, El Alcoraz, los talleres, tu casa…), pantalla completa y ajustes.
+- **Ajustes**: calidad gráfica (alta, media o baja), sensibilidad del ratón y de la cámara, invertir el eje vertical, dirección de los vehículos (asistida, semiasistida o manual), apuntado (semiasistido, automático o manual), opacidad de los controles táctiles, volumen, siempre de día, Policía que no persigue (para pasear), munición ilimitada y borrar la partida.
 
 ## La ciudad
 

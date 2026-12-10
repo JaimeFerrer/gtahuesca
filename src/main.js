@@ -30,13 +30,15 @@ function copNear(x, y, r) {
   return false;
 }
 function crime(pts, x, y, force) {
+  if (SETTINGS.noCops) return;
   if (!(force || player.wanted > 0 || copNear(x, y, 550) || R() < 0.25)) return;
   player.heat += pts;
   let w = 0;
   for (let i = 0; i < WANT_HEAT.length; i++) if (player.heat >= WANT_HEAT[i]) w = i;
   if (w > player.wanted) { player.wanted = w; player.escape = 0; }
 }
-function setWanted(n) { player.wanted = Math.max(player.wanted, n); player.heat = Math.max(player.heat, WANT_HEAT[n]); player.escape = 0; }
+function setWanted(n) {
+  if (SETTINGS.noCops) return; player.wanted = Math.max(player.wanted, n); player.heat = Math.max(player.heat, WANT_HEAT[n]); player.escape = 0; }
 
 function bust() {
   if (player.busted || player.dead) return;
@@ -100,7 +102,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 const locked = () => document.pointerLockElement === cv;
 function lookBy(dx, dy) {
   if (game.state !== 'play' || game.paused) return;
-  dx *= SETTINGS.sens; dy *= SETTINGS.sens;
+  dx *= SETTINGS.sens; dy *= SETTINGS.sens * (SETTINGS.invY ? -1 : 1);
   if (player.car) { cam3.look = clamp(cam3.look + dx * 0.004, -Math.PI, Math.PI); cam3.lookT = 1.5; }
   else player.a += dx * 0.0032;
   cam3.pitch = clamp(cam3.pitch + dy * 0.0025, -0.2, 0.85);
@@ -126,10 +128,14 @@ cv.addEventListener('wheel', (e) => {
 window.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; else mouse.down = false; });
 // Táctil: arrastrar fuera de los controles gira la cámara
 let lookId = null, lookX = 0, lookY = 0;
-cv.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; } });
+cv.addEventListener('pointerdown', (e) => {
+  // tocar el minimapa abre el mapa grande
+  if (game.state === 'play' && touch.shown) { const small = W < 560, mr = small ? 52 : 76; if (Math.hypot(e.clientX - (14 + mr), e.clientY - (14 + mr)) < mr) { game.bigMap = !game.bigMap; return; } if (game.bigMap) { game.bigMap = false; return; } }
+  if (e.pointerType === 'touch') { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; } });
 cv.addEventListener('pointermove', (e) => {
   if (e.pointerId !== lookId) return;
-  lookBy((e.clientX - lookX) * 1.6, (e.clientY - lookY) * 1.2); lookX = e.clientX; lookY = e.clientY;
+  const ks = SETTINGS.camSens / SETTINGS.sens;
+  lookBy((e.clientX - lookX) * 1.6 * ks, (e.clientY - lookY) * 1.2 * ks); lookX = e.clientX; lookY = e.clientY;
 });
 const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
 cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', endLook);
@@ -168,7 +174,8 @@ function setupTouch() {
   btn('b-enter', () => game.state === 'play' && interact());
   btn('b-jump', () => { if (game.state === 'match') touch.sprint = true; else if (player.onFoot && player.z <= 0.01) player.vz = 4.6; else touch.up = true; }, () => { touch.up = false; touch.sprint = false; });
   btn('b-weap', () => (game.state === 'match' ? switchCtl() : player.onFoot ? cycleWeapon(1) : player.car && player.car.type === 'policia' ? toggleSiren() : nextRadio(1)));
-  btn('b-view', () => cycleView());
+  btn('b-view', () => (game.state === 'match' ? humanCross() : cycleView()));
+  btn('b-aim', () => { if (game.state === 'match') { humanThrough(); return; } touch.aim = !touch.aim; document.getElementById('b-aim').classList.toggle('sticky', touch.aim); });
   btn('b-down', () => (touch.down = true), () => (touch.down = false));
   btn('b-act', () => (touch.act = true), () => (touch.act = false));
   btn('b-map', () => (game.bigMap = !game.bigMap));
@@ -226,15 +233,23 @@ function updatePlayer(dt) {
     if (Pad.active && (Pad.r2 > 0.05 || Pad.l2 > 0.05)) thr = Pad.r2 - Pad.l2;
     if (Math.abs(thr) < 0.25) thr = 0; else thr = Math.sign(thr) * Math.min(1, Math.abs(thr) * 1.3);
     if (c.t.air) {
-      const lift = (K('Space') || touch.up || (Pad.active && Pad.b[0]) ? 1 : 0) - (K('ShiftLeft', 'ShiftRight', 'KeyC') || touch.down || (Pad.active && Pad.b[2]) ? 1 : 0);
+      if (Pad.active && (Pad.r2 > 0.05 || Pad.l2 > 0.05)) thr = clamp(-iy, -1, 1);
+      const lift = (Pad.active && (Pad.r2 > 0.05 || Pad.l2 > 0.05)) ? Pad.r2 - Pad.l2 : (K('Space') || touch.up || (Pad.active && Pad.b[0]) ? 1 : 0) - (K('ShiftLeft', 'ShiftRight', 'KeyC') || touch.down || (Pad.active && Pad.b[2]) ? 1 : 0);
       heliPhysics(c, thr, clamp(steer, -1, 1), lift, dt);
-    } else carPhysics(c, thr, clamp(steer * 1.2, -1, 1), hb, dt);
+    } else {
+      // dirección: asistida (menos giro a alta velocidad y vuelve sola al centro), semiasistida o manual
+      const v = Math.abs(c.fwd) * M, mode = SETTINGS.steer;
+      let st = clamp(steer * 1.2, -1, 1);
+      if (mode === 'asistida') { st *= 1 / (1 + Math.max(0, v - 8) * 0.03); if (!steer) c.wheel *= Math.exp(-8 * dt); }
+      else if (mode === 'semi') st = clamp(steer * 1.45, -1, 1) / (1 + Math.max(0, v - 12) * 0.015);
+      carPhysics(c, thr, st, hb, dt);
+    }
     player.x = c.x; player.y = c.y; player.vx = c.vx; player.vy = c.vy;
     if (c.burn && Math.random() < dt * 0.6) toast('¡El coche está ardiendo! Bájate');
   } else {
     // A/D giran, W/S andan hacia delante o atrás; el ratón también gira
     const run = K('ShiftLeft', 'ShiftRight') || (touch.active && -iy > 0.9) || (Pad.active && Pad.b[0]);
-    const aim = mouse.right || (Pad.active && Pad.l2 > 0.5);
+    const aim = mouse.right || touch.aim || (Pad.active && Pad.l2 > 0.5);
     // apuntando, A/D se mueven de lado y la cámara gira con el ratón
     const strafe = (K('KeyZ') ? -1 : K('KeyX') ? 1 : 0) + (aim && !touch.active ? ix : 0);
     if (aim && !touch.active) ix = 0;
@@ -304,7 +319,7 @@ let spawnT = 0, fieldT = 0, copSpawnT = 0;
 const POP = LOWQ ? { traffic: 34, parked: 34, peds: 75 } : { traffic: 52, parked: 48, peds: 120 };
 function updateWorld(dt) {
   game.time += dt;
-  game.clock = (game.clock + dt * 2) % 1440; // un minuto de juego cada medio segundo
+  game.clock = SETTINGS.alwaysDay ? 12.5 * 60 : (game.clock + dt * 2) % 1440; // un minuto de juego cada medio segundo
   game.hour = game.clock / 60;
   // Población
   spawnT -= dt;
@@ -730,6 +745,8 @@ function boot(data) {
   setupTouch();
   document.getElementById('play').addEventListener('click', startGame);
   setupMenu();
+  setupPauseMenu();
+  document.getElementById('loading').hidden = true;
   document.getElementById('resume').addEventListener('click', togglePause);
   document.getElementById('leave').addEventListener('click', () => endMatch(true));
   const prog = document.getElementById('progress');

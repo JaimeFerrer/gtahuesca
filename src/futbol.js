@@ -197,6 +197,8 @@ function matchKey(code) {
   if (!match || game.paused) return;
   if (code === 'KeyE' || code === 'KeyJ') humanPass();
   if (code === 'KeyQ' || code === 'Tab') switchCtl();
+  if (code === 'KeyR' || code === 'KeyL') humanThrough();
+  if (code === 'KeyC' || code === 'KeyK') humanCross();
 }
 function humanPass() {
   const p = match.ctl;
@@ -204,10 +206,34 @@ function humanPass() {
   const [ix, iy] = matchInput(), l = Math.hypot(ix, iy);
   passTo(p, l > 0.2 ? ix / l : Math.cos(p.a), l > 0.2 ? iy / l : Math.sin(p.a));
 }
-function humanShoot() {
+// pase al hueco: al espacio por delante del compañero mejor colocado
+function humanThrough() {
+  const p = match.ctl, B = match.ball, s = sideOf(p.team);
+  if (B.owner !== p || match.state !== 'play') return;
+  let best = null, bs = -1e9;
+  for (const q of match.players) if (q.team === p.team && q !== p && !q.gk) {
+    const ahead = (q.x - p.x) * s, d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (ahead < 2 || d > 40) continue;
+    const sc = ahead - Math.abs(q.y - p.y) * 0.4 - d * 0.1;
+    if (sc > bs) { bs = sc; best = q; }
+  }
+  if (!best) { passTo(p, s, 0); return; }
+  const tx = clamp(best.x + s * 9, -PCH.L + 2, PCH.L - 2), ty = best.y + best.vy * 0.8, d = Math.hypot(tx - p.x, ty - p.y);
+  kick(p, tx, ty, clamp(d * 0.85 + 7, 12, 24), 0.4);
+  toast('Pase al hueco');
+}
+// centro al área rival, por alto
+function humanCross() {
+  const p = match.ctl, B = match.ball, s = sideOf(p.team);
+  if (B.owner !== p || match.state !== 'play') return;
+  const tx = s * (PCH.L - rr(7, 12)), ty = rr(-6, 6) - Math.sign(p.y) * 1.5, d = Math.hypot(tx - p.x, ty - p.y);
+  kick(p, tx, ty, clamp(d * 0.75 + 6, 12, 26), clamp(d * 0.28, 5, 10));
+  toast('Centro');
+}
+function humanShoot(power) {
   const p = match.ctl, B = match.ball;
   if (match.state !== 'play') return;
-  if (B.owner === p) { const [, iy] = matchInput(); shoot(p, clamp(iy * 3.2 + rr(-0.9, 0.9) + (Math.abs(iy) < 0.2 ? rr(-2, 2) : 0), -3.5, 3.5), 27); return; }
+  if (B.owner === p) { const [, iy] = matchInput(); shoot(p, clamp(iy * 3.2 + rr(-0.9, 0.9) + (Math.abs(iy) < 0.2 ? rr(-2, 2) : 0), -3.5, 3.5), power || 27); return; }
   // sin balón: entrada al rival que lo lleva
   if (p.tackleCd > 0) return;
   p.tackleCd = 0.8;
@@ -233,8 +259,9 @@ function padMatch() {
   if (padHit(9)) togglePause();
   if (game.paused) { if (padHit(0)) togglePause(); return; }
   if (padHit(0)) humanPass();
-  if (padHit(1)) humanShoot();
-  if (padHit(2) || padHit(4)) switchCtl();
+  if (padHit(3)) humanThrough();
+  if (padHit(2)) humanCross();
+  if (padHit(4)) switchCtl();
 }
 
 function moveTo(p, tx, ty, speed, dt) {
@@ -264,8 +291,14 @@ function updateMatch(dt) {
   const frozen = M.state === 'kickoff' || M.state === 'restart';
   const [ix, iy] = matchInput();
   const sprint = K('ShiftLeft', 'ShiftRight') || touch.sprint || (Pad.active && (Pad.b[5] || Pad.r2 > 0.5));
-  if ((mouse.down || K('Space') || touch.act) && !M.shotHeld) { M.shotHeld = true; humanShoot(); }
-  if (!(mouse.down || K('Space') || touch.act)) M.shotHeld = false;
+  // tiro: mantener para cargar y soltar; sin balón, al pulsar se hace una entrada
+  const shotKey = mouse.down || K('Space') || touch.act || (Pad.active && Pad.b[1]);
+  if (shotKey && !M.shotHeld) { M.shotHeld = true; M.charge = 0; if (B.owner !== M.ctl) humanShoot(); }
+  if (shotKey && B.owner === M.ctl) { M.charge = Math.min(1, (M.charge || 0) + dt * 1.4); if (M.charge >= 1) { humanShoot(18 + M.charge * 13); M.charge = 0; M.shotHeld = 'done'; } }
+  if (!shotKey) { if (M.shotHeld === true && B.owner === M.ctl && M.charge > 0) humanShoot(18 + M.charge * 13); M.shotHeld = false; M.charge = 0; }
+  // presionar (E o ✕ sin balón) y que presione un compañero (Z o R2)
+  M.pressing = (K('KeyE') || (Pad.active && Pad.b[0])) && !(B.owner && B.owner.team === 0);
+  M.mate = K('KeyZ') || (Pad.active && Pad.r2 > 0.5);
   // cambio automático al compañero que recibe el balón
   if (B.owner && B.owner.team === 0 && B.owner !== M.ctl && !M.auto) M.ctl = B.owner;
   // ¿quién persigue el balón en cada equipo?
@@ -275,7 +308,7 @@ function updateMatch(dt) {
     for (const q of M.players) if (q.team === t && !q.gk && !(t === 0 && q === M.ctl && !M.auto)) {
       const d = Math.hypot(q.x - B.x, q.y - B.y); if (d < bd) { bd = d; chaser[t] = q; }
     }
-    if (t === 0 && M.ctl && !M.auto && Math.hypot(M.ctl.x - B.x, M.ctl.y - B.y) < bd + 6) chaser[0] = null;
+    if (t === 0 && M.ctl && !M.auto && !M.mate && Math.hypot(M.ctl.x - B.x, M.ctl.y - B.y) < bd + 6) chaser[0] = null;
   }
   const ownerTeam = B.owner ? B.owner.team : -1;
   for (const p of M.players) {
@@ -283,7 +316,9 @@ function updateMatch(dt) {
     const s = sideOf(p.team);
     if (p === M.ctl && !M.auto) {
       const sp = sprint ? 8.6 : 6.4, k = 1 - Math.exp(-9 * dt);
-      p.vx += (ix * sp - p.vx) * k; p.vy += (iy * sp - p.vy) * k;
+      let jx = ix, jy = iy;
+      if (M.pressing && Math.hypot(ix, iy) < 0.2) { const dx = B.x - p.x, dy = B.y - p.y, d = Math.hypot(dx, dy) || 1; jx = dx / d; jy = dy / d; }
+      p.vx += (jx * sp - p.vx) * k; p.vy += (jy * sp - p.vy) * k;
       if (frozen && B.owner === p) { p.vx = p.vy = 0; }
     } else if (frozen) { p.vx *= 0.8; p.vy *= 0.8; }
     else if (p.gk) {
@@ -308,7 +343,7 @@ function updateMatch(dt) {
     } else if (p === chaser[p.team] || (!B.owner && Math.hypot(p.x - B.x, p.y - B.y) < 4)) {
       // al balón, anticipando su movimiento
       const lead = Math.min(Math.hypot(p.x - B.x, p.y - B.y) / 9, 1);
-      moveTo(p, B.x + B.vx * lead, B.y + B.vy * lead, p.team === 1 ? 7.1 : 7.3, dt);
+      moveTo(p, B.x + B.vx * lead, B.y + B.vy * lead, p.team === 1 ? 7.1 : M.mate ? 8.2 : 7.3, dt);
     } else {
       // en su sitio de la formación, desplazado con el balón
       const bu = s * B.x / PCH.L, att = ownerTeam === p.team;
@@ -323,7 +358,7 @@ function updateMatch(dt) {
     // entradas de la IA al que lleva el balón
     if (B.owner && B.owner.team !== p.team && (p !== M.ctl || M.auto) && p.tackleCd <= 0 && M.state === 'play' && Math.hypot(B.owner.x - p.x, B.owner.y - p.y) < 1.1) {
       p.tackleCd = 0.9;
-      if (R() < (B.owner === M.ctl ? 0.32 : 0.45)) { B.owner.tackleCd = 1; B.owner = p; B.last = p.team; Sfx.thump(); }
+      if (R() < (B.owner === M.ctl ? 0.32 : p.team === 0 && M.mate ? 0.6 : 0.45)) { B.owner.tackleCd = 1; B.owner = p; B.last = p.team; Sfx.thump(); }
     }
   }
   // separación entre jugadores
@@ -438,10 +473,17 @@ function drawMatchHUD() {
   const P = (x, y) => [rx + (x / PCH.L + 1) / 2 * rw, ry + (y / PCH.W + 1) / 2 * rh];
   for (const p of M.players) { const [x, y] = P(p.x, p.y); c.fillStyle = p === M.ctl ? '#ffcf2e' : p.team === 0 ? '#e04848' : '#ffffff'; c.beginPath(); c.arc(x, y, p === M.ctl ? 3.5 : 2.5, 0, TAU); c.fill(); }
   const [bx, by] = P(M.ball.x, M.ball.y); c.fillStyle = '#000'; c.beginPath(); c.arc(bx, by, 2, 0, TAU); c.fill();
+  // barra de potencia del tiro
+  if (M.charge > 0 && M.ball.owner === M.ctl) {
+    const bw = 160, bx2 = (W - bw) / 2, by2 = ry - 34;
+    c.fillStyle = 'rgba(0,0,0,.6)'; rrect(c, bx2 - 3, by2 - 3, bw + 6, 16, 6); c.fill();
+    c.fillStyle = M.charge > 0.8 ? '#ff6b3d' : '#ffcf2e'; c.fillRect(bx2, by2, bw * M.charge, 10);
+  }
   // ayuda
   if (!touch.shown && M.t < 25) {
     c.textAlign = 'center'; c.textBaseline = 'bottom'; c.font = '600 14px Archivo, sans-serif';
-    outlineText('WASD mover · Mayús correr · E pasar · Espacio o clic tirar (o entrar al rival) · Q cambiar de jugador · Esc pausa', W / 2, ry - 8, '#fdf6e3');
+    outlineText('WASD mover · Mayús correr · E pasar (sin balón: presionar) · Espacio mantener para tirar (sin balón: entrada)', W / 2, ry - 30, '#fdf6e3');
+    outlineText('R pase al hueco · C centro · Q cambiar de jugador · Z que presione un compañero · Esc pausa', W / 2, ry - 8, '#fdf6e3');
   }
   // avisos y rótulos
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 ' + (small ? 14 : 16) + 'px Archivo, sans-serif';

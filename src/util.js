@@ -43,7 +43,7 @@ function fmtMoney(n) {
 }
 // Ajustes guardados en este navegador (calidad, sensibilidad, volumen)
 const SETTINGS = (() => {
-  const d = { q: 'auto', sens: 1, vol: 0.8 };
+  const d = { q: 'auto', sens: 1, camSens: 1, invY: false, steer: 'asistida', ctlOp: 'media', alwaysDay: false, noCops: false, infAmmo: false, aim: 'semi', vol: 0.8 };
   try { Object.assign(d, JSON.parse(localStorage.getItem('huesca-salvaje-ajustes') || '{}')); } catch (e) { }
   return d;
 })();

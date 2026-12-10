@@ -61,11 +61,12 @@ function updateWeapons(dt, shoot, aim, punch) {
   if (w.melee) { meleeHit(w); return; }
   player.aimT = 0.5;
   const g = groundPx(player.x, player.y) + (player.z || 0);
-  if (w.throw) { throwGrenade(player.x, player.y, player.a, g); arsenal.ammo.granada--; player.swingT = 0.32; return; }
+  if (w.throw) { throwGrenade(player.x, player.y, player.a, g); if (!SETTINGS.infAmmo) arsenal.ammo.granada--; player.swingT = 0.32; return; }
   const sp = w.spread * (aim ? 0.4 : 1);
-  for (let k = 0; k < w.pellets; k++) fireBullet(player.x, player.y, player.a + rr(-sp, sp), 'player', w.life, w.dmg, k > 0);
+  const aimA = aimAssist(player.a);
+  for (let k = 0; k < w.pellets; k++) fireBullet(player.x, player.y, aimA + rr(-sp, sp), 'player', w.life, w.dmg, k > 0);
   if (w.pellets > 1) { Sfx.noise(0.3, 700, 'lowpass', 0.8); shake(3); }
-  arsenal.ammo[w.id]--;
+  if (!SETTINGS.infAmmo) arsenal.ammo[w.id]--;
   crime(1, player.x, player.y, copNear(player.x, player.y, 500));
 }
 
@@ -226,7 +227,7 @@ function padActions(dt) {
   if (padHit(11)) cycleView();
   if (player.onFoot) { if (padHit(4)) cycleWeapon(-1); if (padHit(5)) cycleWeapon(1); }
   else if (padHit(4) || padHit(5)) nextRadio(padHit(4) ? -1 : 1);
-  if (Pad.rx || Pad.ry) lookBy(Pad.rx * 900 * dt, Pad.ry * 520 * dt);
+  if (Pad.rx || Pad.ry) lookBy(Pad.rx * 900 * dt * SETTINGS.camSens / SETTINGS.sens, Pad.ry * 520 * dt * SETTINGS.camSens / SETTINGS.sens);
 }
 
 // ---------------- Vistas, radio y sirena ----------------
@@ -254,11 +255,8 @@ function setupMenu() {
     if (open) { t.setAttribute('aria-expanded', 'true'); $(t.dataset.p).hidden = false; }
   });
   $('mislist').innerHTML = MISSIONS.map((m, i) => '<li' + (i < story.next ? ' class="done"' : '') + '>' + m.title + '</li>').join('');
-  const q = $('s-q'), sens = $('s-sens'), vol = $('s-vol');
-  q.value = SETTINGS.q; sens.value = SETTINGS.sens; vol.value = SETTINGS.vol;
-  q.addEventListener('change', () => { SETTINGS.q = q.value; saveSettings(); $('s-note').hidden = false; });
-  sens.addEventListener('input', () => { SETTINGS.sens = +sens.value; saveSettings(); });
-  vol.addEventListener('input', () => { SETTINGS.vol = +vol.value; saveSettings(); if (Sfx.master && !Sfx.muted) Sfx.master.gain.value = 0.56 * SETTINGS.vol; });
+  for (const el of document.querySelectorAll('.settings')) buildSettings(el);
+  applyControlsOpacity();
   const ng = $('newgame');
   if (story.next > 0 || player.money !== 200) { ng.hidden = false; $('play').textContent = 'Continuar'; }
   ng.addEventListener('click', () => {
@@ -266,4 +264,105 @@ function setupMenu() {
     try { localStorage.removeItem('huesca-salvaje-2'); } catch (e) { }
     location.reload();
   });
+}
+
+// Ajustes: los mismos controles en el menú principal y en la pausa
+const SETTING_DEFS = [
+  ['q', 'Calidad gráfica', [['auto', 'Automática'], ['alta', 'Alta (sombras finas y posproceso)'], ['media', 'Media'], ['baja', 'Baja (rápida)']], 'reload'],
+  ['sens', 'Sensibilidad del ratón', [0.3, 2.5, 0.1]],
+  ['camSens', 'Sensibilidad de la cámara (táctil y mando)', [0.3, 2.5, 0.1]],
+  ['invY', 'Invertir eje vertical', 'bool'],
+  ['steer', 'Dirección de los vehículos', [['asistida', 'Asistida (se endereza)'], ['semi', 'Semiasistida (gira más)'], ['manual', 'Manual (sin ayudas)']]],
+  ['aim', 'Apuntado', [['semi', 'Semiasistido'], ['auto', 'Automático'], ['manual', 'Manual']]],
+  ['ctlOp', 'Opacidad de los controles táctiles', [['baja', 'Baja (casi invisibles)'], ['media', 'Media'], ['alta', 'Alta']]],
+  ['vol', 'Volumen', [0, 1, 0.05]],
+  ['alwaysDay', 'Siempre de día', 'bool'],
+  ['noCops', 'Policía: no persigue (para pasear)', 'bool'],
+  ['infAmmo', 'Munición ilimitada', 'bool'],
+];
+function buildSettings(root) {
+  root.innerHTML = '';
+  for (const [k, label, kind, extra] of SETTING_DEFS) {
+    const lab = document.createElement('label'); lab.textContent = label + ' ';
+    let inp;
+    if (kind === 'bool') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!SETTINGS[k]; }
+    else if (typeof kind[0] === 'number') { inp = document.createElement('input'); inp.type = 'range'; [inp.min, inp.max, inp.step] = kind; inp.value = SETTINGS[k]; }
+    else { inp = document.createElement('select'); for (const [v, t] of kind) inp.add(new Option(t, v)); inp.value = SETTINGS[k]; }
+    inp.dataset.k = k;
+    inp.addEventListener(inp.type === 'range' ? 'input' : 'change', () => {
+      SETTINGS[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : inp.value;
+      saveSettings();
+      for (const o of document.querySelectorAll('.settings [data-k="' + k + '"]')) if (o !== inp) { if (o.type === 'checkbox') o.checked = inp.checked; else o.value = inp.value; }
+      if (k === 'vol' && Sfx.master && !Sfx.muted) Sfx.master.gain.value = 0.56 * SETTINGS.vol;
+      if (k === 'ctlOp') applyControlsOpacity();
+      if (k === 'noCops' && SETTINGS.noCops) { player.wanted = 0; player.heat = 0; for (const c of cars) if (c.ai) c.ai.chase = false; }
+      if (extra === 'reload') for (const n of document.querySelectorAll('.s-note')) n.hidden = false;
+    });
+    lab.appendChild(inp); root.appendChild(lab);
+  }
+  const note = document.createElement('p'); note.className = 'note s-note'; note.hidden = true; note.textContent = 'La calidad nueva se aplica al recargar la página.'; root.appendChild(note);
+  const row = document.createElement('label'); row.textContent = 'Partida guardada ';
+  const del = document.createElement('button'); del.className = 'ghost'; del.textContent = 'Borrar'; del.style.cssText = 'font-size:14px;padding:6px 14px;min-height:36px';
+  del.addEventListener('click', () => { if (!confirm('¿Borrar la partida guardada? Se empieza de cero.')) return; try { localStorage.removeItem('huesca-salvaje-2'); } catch (e) { } location.reload(); });
+  row.appendChild(del); root.appendChild(row);
+}
+function applyControlsOpacity() { const t = document.getElementById('touch'); if (t) t.style.opacity = { baja: 0.3, media: 0.7, alta: 1 }[SETTINGS.ctlOp] || 0.7; }
+
+// Pausa: mapa, ir a…, pantalla completa y ajustes
+const GOTO = [['Estación', 'estacion'], ['Catedral', 'catedral'], ['Plaza López Allué', 'allue'], ['Plaza de Navarra', 'navarra'], ['Círculo Oscense', 'casino'], ['Parque Miguel Servet', 'servet'], ['Plaza de Toros', 'toros'], ['El Alcoraz', 'alcoraz'], ['Hospital San Jorge', 'hospital'], ['Comisaría', 'comisaria'], ['Casa de Nacho', 'casa']];
+function setupPauseMenu() {
+  const $ = (id) => document.getElementById(id);
+  const list = $('goto-list');
+  for (const [name, k] of GOTO) if (PLACES[k]) {
+    const b = document.createElement('button'); b.textContent = name;
+    b.addEventListener('click', () => goTo(k)); list.appendChild(b);
+  }
+  for (const z of ZONES) if (z.kind === 'taller') { const b = document.createElement('button'); b.textContent = z.name; b.addEventListener('click', () => goTo(z)); list.appendChild(b); }
+  const toggle = (btn, panel) => btn.addEventListener('click', () => {
+    const open = panel.hidden;
+    for (const [b2, p2] of [[$('p-goto'), list], [$('p-sets'), $('pause-set')]]) { p2.hidden = true; b2.setAttribute('aria-expanded', 'false'); }
+    panel.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+  });
+  toggle($('p-goto'), list); toggle($('p-sets'), $('pause-set'));
+  $('p-map').addEventListener('click', () => { togglePause(); if (game.state === 'play') game.bigMap = true; });
+  $('p-full').addEventListener('click', () => {
+    try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { toast('Este navegador no deja poner la pantalla completa'); }
+  });
+}
+function goTo(k) {
+  if (game.state !== 'play') { toast('Primero termina el partido'); return; }
+  if (player.wanted > 0) { toast('Con la Policía detrás no puedes viajar'); return; }
+  if (mission) { toast('No puedes viajar durante una misión'); return; }
+  const p = typeof k === 'string' ? PLACES[k] : k;
+  const q = nearOpen(p.x + 12, p.y + 12, player.car ? [ROAD, PARKING, PLAZA] : [WALK, PLAZA, ROAD, PARK]);
+  if (player.car) { const c = player.car; c.x = q.x; c.y = q.y; c.vx = c.vy = c.fwd = 0; if (c.t.air) c.h3 = groundPx(q.x, q.y); }
+  player.x = q.x; player.y = q.y;
+  cam.x = q.x; cam.y = q.y;
+  for (const c of cars) if (!c.keep && c !== player.car) c.remove = true;
+  for (const pd of peds) pd.remove = true;
+  for (let i = 0; i < 9; i++) updateChunks(q.x * M, q.y * M);
+  togglePause();
+  toast('Has llegado: ' + (typeof k === 'string' ? GOTO.find((g) => g[1] === k)[0] : k.name));
+}
+
+// Ayuda al apuntar: gira el disparo hacia el objetivo más cercano
+function aimAssist(a) {
+  if (SETTINGS.aim === 'manual') return a;
+  const cone = SETTINGS.aim === 'auto' ? 1.0 : 0.22, range = (SETTINGS.aim === 'auto' ? 32 : 26) * PXM;
+  let best = null, bs = 1e9;
+  const cand = [];
+  for (const p of peds) if (p.state !== 'down') cand.push(p);
+  if (player.wanted > 0) for (const c of cars) if (c.driver === 'cop' && !c.dead) cand.push(c);
+  for (const t of cand) {
+    const dx = t.x - player.x, dy = t.y - player.y, d = Math.hypot(dx, dy);
+    if (d > range || d < 4) continue;
+    const da = Math.abs(angDiff(a, Math.atan2(dy, dx)));
+    if (da > cone) continue;
+    const sc = da * 60 + d * 0.02 - (t.cop ? 0.5 : 0);
+    if (sc < bs) { bs = sc; best = t; }
+  }
+  if (!best) return a;
+  const ta = Math.atan2(best.y - player.y, best.x - player.x);
+  if (SETTINGS.aim === 'auto') player.a = ta;
+  return ta;
 }

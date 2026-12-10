@@ -114,7 +114,7 @@ function noiseCanvas(n, blobs, seed) {
 function init3d() {
   const cvs = document.getElementById('view');
   renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOWQ ? 1.25 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOWQ ? 1.25 : SETTINGS.q === 'media' ? 1.25 : 1.5));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
@@ -128,7 +128,7 @@ function init3d() {
   scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
   sun.castShadow = true;
-  const S = LOWQ ? 45 : 80, SM = LOWQ ? 1024 : 4096;
+  const S = LOWQ ? 45 : 80, SM = LOWQ ? 1024 : SETTINGS.q === 'media' ? 2048 : 4096;
   sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 500 });
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
