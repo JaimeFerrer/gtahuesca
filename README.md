@@ -2,6 +2,8 @@
 
 Juego de mundo abierto en 3D y tercera persona sobre el mapa real de Huesca. Funciona en el navegador, sin compilación: solo usa [Three.js](https://threejs.org) (incluido en `vendor/`).
 
+**▶ Juega ahora: https://jaimeferrer.github.io/gtahuesca/**
+
 ## Cómo jugar
 
 Abre `index.html` en el navegador (doble clic vale) o sírvelo con cualquier servidor estático:
