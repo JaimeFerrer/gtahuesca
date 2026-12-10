@@ -2,7 +2,7 @@
 // Unidades: 1 = 1 metro. x = este, z = sur (la y de los datos 2D), y = arriba.
 const M = 1 / PXM;
 THREE.ColorManagement.legacyMode = false;
-const LOWQ = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+const LOWQ = SETTINGS.q === 'baja' || (SETTINGS.q !== 'alta' && (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600));
 let renderer = null, scene, camera3, sun, hemi, skyMat, mountains, headSpot, post = null;
 let pmrem = null, envScene = null, envGround = null, envHour = -99;
 const cam3 = { yaw: 0, look: 0, lookT: 0, pitch: 0.2, dist: 4, menuA: 0 };
@@ -979,6 +979,17 @@ function buildFx() {
   const K1 = partsKit(); K1.box(0.6, 0.32, 0.36, 0, 0, 0, '#3f9c5a'); K1.box(0.62, 0.12, 0.38, 0, 0, 0, '#c9f0b4');
   const K2 = partsKit(); K2.box(0.55, 0.55, 0.55, 0, 0, 0, '#ffffff'); K2.box(0.57, 0.38, 0.12, 0, 0, 0, '#d62b2b'); K2.box(0.57, 0.12, 0.38, 0, 0, 0, '#d62b2b');
   const K3 = partsKit(); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; K3.geo(new THREE.IcosahedronGeometry(0.22, 0), '#3aa64a', tr(Math.cos(a) * 0.2, 0.55 + (i % 2) * 0.1, Math.sin(a) * 0.2)); } K3.box(0.5, 0.4, 0.5, 0, 0.2, 0, '#8a5a33');
+  // armas: en la mano (a lo largo de -y, el brazo) y en el suelo para recoger
+  const hand = (fn) => { const K = partsKit(); fn(K); return mergeParts(K.P); };
+  const wpnHand = {
+    pistola: hand((K) => { K.box(0.04, 0.2, 0.035, 0, -0.07, 0, '#1b1c1e', 3); K.box(0.035, 0.06, 0.1, 0, 0.0, 0.0, '#1b1c1e', 3); }),
+    escopeta: hand((K) => { K.cyl(0.022, 0.75, 0, -0.3, 0, '#2a2a2a', 8, null, 3); K.box(0.05, 0.32, 0.06, 0, 0.12, 0, '#6b4424', 0); }),
+    bate: hand((K) => { const g = new THREE.CylinderGeometry(0.035, 0.018, 0.85, 10); K.geo(g, '#c99a5b', tr(0, -0.38, 0), 0); }),
+    granada: hand((K) => { K.geo(new THREE.SphereGeometry(0.05, 10, 8), '#3d4a2a', tr(0, -0.02, 0), 0); K.box(0.02, 0.04, 0.02, 0, 0.04, 0, '#888', 3); }),
+  };
+  const flat = (g) => { const c = g.clone(); c.rotateX(Math.PI / 2); c.scale(1.6, 1.6, 1.6); return c; };
+  const wpn = { pistola: hand((K) => { K.box(0.36, 0.2, 0.24, 0, 0, 0, '#6b5a2a'); K.box(0.37, 0.06, 0.25, 0, 0.05, 0, '#ffcf2e'); }), escopeta: flat(wpnHand.escopeta), bate: flat(wpnHand.bate), granada: hand((K) => { K.geo(new THREE.SphereGeometry(0.14, 12, 9), '#3d4a2a', tr(0, 0, 0)); K.box(0.06, 0.1, 0.06, 0, 0.14, 0, '#999'); }) };
+  const nade = hand((K) => { K.geo(new THREE.SphereGeometry(0.06, 10, 8), '#3d4a2a', tr(0, 0, 0)); });
   const tracerG = new THREE.BufferGeometry(); tracerG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 6), 3));
   const tracers = new THREE.LineSegments(tracerG, new THREE.LineBasicMaterial({ color: new THREE.Color('#fff0a0').multiplyScalar(4), transparent: true, opacity: 0.9 }));
   tracers.frustumCulled = false; scene.add(tracers);
@@ -994,7 +1005,7 @@ function buildFx() {
   });
   const points = new THREE.Points(pg, pmat); points.frustumCulled = false; points.renderOrder = 5; scene.add(points);
   fx = {
-    ring, glowMat, chev, money: mergeParts(K1.P), health: mergeParts(K2.P), herb: mergeParts(K3.P), tracers, points, pmat,
+    wpnHand, wpn, nade, ring, glowMat, chev, money: mergeParts(K1.P), health: mergeParts(K2.P), herb: mergeParts(K3.P), tracers, points, pmat,
     pool: [], used: 0, pick: [], pickUsed: 0, mats: {},
     pickMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: '#222' }),
   };
@@ -1015,12 +1026,12 @@ function marker(x, y, r, col, h, chevron, chevY) {
   o.chev.visible = !!chevron;
   o.chev.position.set(x * M, gy + (chevY || h + 1.2) + Math.sin(game.time * 3) * 0.25, y * M); o.chev.rotation.y = game.time * 2;
 }
-function pickMesh(geo, x, y, hgt, spin) {
+function pickMesh(geo, x, y, hgt, spin, still) {
   let o = fx.pick[fx.pickUsed];
   if (!o) { o = new THREE.Mesh(geo, fx.pickMat); o.castShadow = true; scene.add(o); fx.pick.push(o); }
   fx.pickUsed++;
   o.geometry = geo; o.visible = true;
-  o.position.set(x * M, groundPx(x, y) + hgt + Math.sin(game.time * 3 + x) * 0.12, y * M); o.rotation.y = spin ? game.time * 2 + x : 0;
+  o.position.set(x * M, groundPx(x, y) + hgt + (still ? 0 : Math.sin(game.time * 3 + x) * 0.12), y * M); o.rotation.y = spin ? game.time * 2 + x : 0;
 }
 
 // ---------------- Coches ----------------
@@ -1095,6 +1106,24 @@ function carGeo(type, col, dead) {
     for (const s of [-1, 1]) { K.box(0.08, 0.14, 0.32, L / 2 - 0.02, 0.8, s * Wd * 0.34, '#fff6dc', 1); K.box(0.06, 0.25, 0.14, -L / 2 - 0.01, 1.1, s * Wd * 0.42, '#ff1a14', 1); K.box(0.2, 0.16, 0.12, L / 2 - 1.3, 1.25, s * (Wd / 2 + 0.08), '#1b1c1e', 3); }
     K.box(L * 0.98, 0.12, Wd + 0.01, 0, 0.36, 0, '#1b1c1e', 3);
     for (const x of [L * 0.32, -L * 0.3]) for (const s of [-1, 1]) wheelParts(K, x, s * (Wd / 2 - 0.15), 0.36, 0.24);
+  } else if (t.two) {
+    twoWheelParts(K, type, L, body);
+  } else if (t.air) {
+    // helicóptero sanitario: cabina, cola, deriva, patines y franja roja
+    const sc = (x, y, z) => new THREE.Matrix4().makeScale(x, y, z);
+    K.geo(new THREE.SphereGeometry(1, 20, 14).applyMatrix4(sc(2.5, 1.12, 1.18)), body, tr(1.6, 1.55, 0));
+    K.geo(new THREE.SphereGeometry(1, 16, 10, 0, TAU, 0, Math.PI * 0.5).applyMatrix4(sc(1.5, 0.8, 1.05)), '#0c1218', tr(2.55, 1.6, 0), 2);
+    K.geo(new THREE.SphereGeometry(1, 20, 3, 0, TAU, Math.PI * 0.5, Math.PI * 0.12).applyMatrix4(sc(2.52, 1.14, 1.2)), '#c8202f', tr(1.6, 1.55, 0));
+    K.box(1.6, 0.5, 1.4, 0.6, 2.75, 0, body, 0);
+    const boom = new THREE.CylinderGeometry(0.22, 0.42, 5.6, 10); boom.rotateZ(Math.PI / 2);
+    K.geo(boom, body, tr(-2.9, 1.95, 0));
+    K.prof([[-5.9, 1.7], [-5.3, 1.9], [-5.1, 3.4], [-5.6, 3.5]], 0.14, 0, '#c8202f', 0, 0.02);
+    K.box(1.2, 0.08, 1.8, -5.0, 2.0, 0, body, 0);
+    for (const sd of [-1, 1]) {
+      s_skid(K, sd);
+      K.box(0.08, 0.12, 0.1, 3.95, 1.25, sd * 0.4, '#fff6dc', 1);
+    }
+    K.box(0.4, 0.3, 0.4, 0.6, 3.1, 0, '#2b2b2b', 3);
   } else {
     // tractor
     K.box(L * 0.55, 0.75, Wd * 0.42, L * 0.2, 1.0, 0, body, 0);
@@ -1107,6 +1136,70 @@ function carGeo(type, col, dead) {
   g = mergeParts(K.P); carGeoCache.set(key, g);
   return g;
 }
+function s_skid(K, sd) {
+  const sk = new THREE.CylinderGeometry(0.06, 0.06, 4.6, 8); sk.rotateZ(Math.PI / 2);
+  K.geo(sk, '#2b2b2b', tr(1.2, 0.08, sd * 1.15), 3);
+  K.box(0.07, 0.75, 0.07, 2.3, 0.45, sd * 1.05, '#2b2b2b', 3); K.box(0.07, 0.75, 0.07, 0.1, 0.45, sd * 1.05, '#2b2b2b', 3);
+}
+// Motos, scooters y bicis (largo en x, el morro hacia +x)
+function twoWheelParts(K, type, L, body) {
+  const fat = (r, w, x) => { K.cyl(r, w, x, r, 0, '#121212', 18, 'z', 3); K.cyl(r * 0.55, w + 0.01, x, r, 0, '#9aa0a6', 10, 'z', 0); };
+  const bar = (x1, y1, x2, y2, th, c) => { const l = Math.hypot(x2 - x1, y2 - y1), g = new THREE.BoxGeometry(l, th, th); g.rotateZ(Math.atan2(y2 - y1, x2 - x1)); K.geo(g, c, tr((x1 + x2) / 2, (y1 + y2) / 2, 0), 3); };
+  if (type === 'bici') {
+    const r = 0.34, xr = -0.52, xf = 0.55;
+    for (const x of [xr, xf]) { K.geo(new THREE.TorusGeometry(r, 0.025, 6, 24), '#151515', tr(x, r, 0), 3); K.cyl(0.04, 0.06, x, r, 0, '#888', 8, 'z', 3); }
+    bar(xr, r, -0.05, r, 0.035, body); bar(-0.05, r, -0.15, 0.9, 0.035, body); bar(-0.15, 0.9, 0.42, 0.88, 0.035, body);
+    bar(-0.05, r, 0.42, 0.88, 0.04, body); bar(xr, r, -0.15, 0.9, 0.03, body); bar(0.42, 0.88, xf, r, 0.03, '#888');
+    bar(0.42, 0.88, 0.38, 1.05, 0.03, '#888'); K.box(0.05, 0.03, 0.56, 0.38, 1.06, 0, '#151515', 3);
+    K.box(0.26, 0.06, 0.12, -0.17, 0.96, 0, '#151515', 3);
+    return;
+  }
+  const scoot = type === 'scooter', r = scoot ? 0.21 : 0.31, xr = scoot ? -0.62 : -0.68, xf = scoot ? 0.6 : 0.7;
+  fat(r, scoot ? 0.11 : 0.14, xr); fat(r, scoot ? 0.11 : 0.12, xf);
+  if (scoot) {
+    K.prof([[-0.85, 0.3], [-0.2, 0.3], [0.2, 0.28], [0.45, 0.35], [0.52, 1.0], [0.38, 1.05], [0.2, 0.42], [-0.25, 0.48], [-0.6, 0.85], [-0.85, 0.75]], 0.48, 0, body, 0, 0.06);
+    K.box(0.62, 0.1, 0.34, -0.45, 0.88, 0, '#1b1b1b', 3);
+    K.box(0.06, 0.05, 0.62, 0.42, 1.12, 0, '#1b1b1b', 3);
+    K.box(0.06, 0.1, 0.18, 0.56, 0.95, 0, '#fff6dc', 1); K.box(0.05, 0.06, 0.14, -0.86, 0.76, 0, '#ff1a14', 1);
+    bar(xf, r, 0.48, 0.9, 0.05, '#555');
+  } else {
+    K.prof([[-0.35, 0.45], [0.35, 0.45], [0.48, 0.75], [0.25, 0.98], [-0.15, 0.95], [-0.35, 0.75]], 0.36, 0, body, 0, 0.05);
+    K.box(0.7, 0.1, 0.28, -0.45, 0.9, 0, '#1b1b1b', 3);
+    K.box(0.4, 0.12, 0.2, -0.85, 0.85, 0, body, 0);
+    K.box(0.5, 0.3, 0.26, -0.05, 0.42, 0, '#3a3c40', 3);
+    K.cyl(0.05, 0.75, -0.45, 0.35, 0.16, '#b9bdc3', 8, null, 3);
+    bar(xf, r, 0.5, 1.0, 0.06, '#888'); K.box(0.06, 0.05, 0.7, 0.48, 1.05, 0, '#1b1b1b', 3);
+    K.box(0.12, 0.14, 0.2, 0.58, 0.92, 0, '#fff6dc', 1); K.box(0.04, 0.06, 0.14, -1.05, 0.88, 0, '#ff1a14', 1);
+    bar(xr, r, -0.3, 0.5, 0.06, '#555');
+  }
+}
+// Conductor sentado en la moto o la bici
+const riderCache = new Map();
+function riderGeo(type, col, skin, hair, helmet) {
+  const key = type + col + skin + hair + helmet;
+  let g = riderCache.get(key); if (g) return g;
+  const K = partsKit(), bici = type === 'bici', scoot = type === 'scooter';
+  const seatX = bici ? -0.17 : scoot ? -0.45 : -0.42, seatY = bici ? 1.0 : 0.95, lean = bici ? 0.3 : scoot ? 0.12 : 0.5;
+  const torso = caps(0.16, 0.36, 8); torso.applyMatrix4(new THREE.Matrix4().makeScale(0.7, 1, 1.1)); torso.rotateZ(-lean);
+  const tx = seatX + Math.sin(lean) * 0.32, ty = seatY + Math.cos(lean) * 0.32 + 0.05;
+  K.geo(torso, col, tr(tx, ty, 0));
+  const hx = seatX + Math.sin(lean) * 0.68, hy = seatY + Math.cos(lean) * 0.68 + 0.08;
+  K.geo(new THREE.SphereGeometry(bici ? 0.115 : 0.15, 12, 9), bici ? hair : helmet, tr(hx, hy, 0));
+  if (!bici) K.box(0.06, 0.08, 0.2, hx + 0.12, hy - 0.01, 0, '#0c1218', 2); else K.box(0.03, 0.04, 0.05, hx + 0.11, hy, 0, skin);
+  const barX = bici ? 0.38 : scoot ? 0.42 : 0.46, barY = bici ? 1.06 : scoot ? 1.12 : 1.05;
+  for (const sd of [-1, 1]) {
+    const shx = tx + Math.sin(lean) * 0.2, shy = ty + 0.18;
+    const al = Math.hypot(barX - shx, barY - shy), arm = caps(0.05, al - 0.1, 6); arm.rotateZ(Math.PI / 2 + Math.atan2(barY - shy, barX - shx));
+    K.geo(arm, col, tr((shx + barX) / 2, (shy + barY) / 2, sd * 0.2));
+    const kx = seatX + (scoot ? 0.45 : 0.4), ky = scoot ? 0.6 : 0.78, fx2 = kx + (scoot ? 0.05 : -0.05), fy = scoot ? 0.36 : 0.42;
+    const th = caps(0.07, Math.hypot(kx - seatX, ky - seatY) - 0.05, 6); th.rotateZ(Math.PI / 2 + Math.atan2(ky - seatY, kx - seatX));
+    K.geo(th, '#2b3a55', tr((seatX + kx) / 2, (seatY + ky) / 2 - 0.04, sd * 0.13));
+    const sh2 = caps(0.06, Math.hypot(fx2 - kx, fy - ky), 6); sh2.rotateZ(Math.PI / 2 + Math.atan2(fy - ky, fx2 - kx));
+    K.geo(sh2, '#2b3a55', tr((kx + fx2) / 2, (ky + fy) / 2, sd * 0.15));
+  }
+  g = mergeParts(K.P); riderCache.set(key, g);
+  return g;
+}
 let sirenGeo = null;
 function makeCarObj(c) {
   const g = new THREE.Group(); g.rotation.order = 'YZX';
@@ -1114,7 +1207,14 @@ function makeCarObj(c) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   g.add(mesh);
   const o = { g, col: c.col, dead: !!c.dead, pf: 0, roll: 0, pitch: 0 };
-  if (!c.dead) {
+  if (c.t.air) {
+    const K = partsKit();
+    for (const a of [0, Math.PI / 2]) { const b = new THREE.BoxGeometry(10.8, 0.05, 0.28); b.rotateY(a); K.geo(b, '#2a2a2a', tr(0, 0, 0), 3); }
+    o.rotor = new THREE.Mesh(mergeParts(K.P), CAR_MATS); o.rotor.position.set(0.6, 3.3, 0); g.add(o.rotor);
+    const K2 = partsKit(); K2.box(0.12, 1.6, 0.04, 0, 0, 0, '#2a2a2a', 3); K2.box(1.6, 0.12, 0.04, 0, 0, 0, '#2a2a2a', 3);
+    o.trot = new THREE.Mesh(mergeParts(K2.P), CAR_MATS); o.trot.position.set(-5.55, 2.6, 0.12); g.add(o.trot);
+  }
+  if (!c.dead && !c.t.air) {
     const L = c.t.w * M;
     const beamG = new THREE.PlaneGeometry(9, 18); beamG.rotateX(-Math.PI / 2); beamG.rotateY(-Math.PI / 2); beamG.translate(L / 2 + 9, 0.02, 0);
     o.beam = new THREE.Mesh(beamG, beamMat); o.beam.renderOrder = 3;
@@ -1146,11 +1246,32 @@ function syncCars(dt) {
     const hl = c.t.w * M * 0.4, hw = c.t.h * M * 0.45, x = c.x * M, z = c.y * M;
     const gf = groundM(x + cs * hl, z + sn * hl), gb = groundM(x - cs * hl, z - sn * hl);
     const gl = groundM(x + sn * hw, z - cs * hw), gr = groundM(x - sn * hw, z + cs * hw);
-    o.g.position.set(x, (gf + gb + gl + gr) / 4, z);
-    o.g.rotation.set(o.roll + Math.atan2(gl - gr, hw * 2), -c.a, o.pitch + Math.atan2(gf - gb, hl * 2));
+    if (c.t.air) {
+      o.g.position.set(x, Math.max(c.h3, (gf + gb + gl + gr) / 4), z);
+      o.g.rotation.set(c.bank, -c.a, -c.tilt);
+      if (o.rotor) { o.rotor.rotation.y = c.spin; o.trot.rotation.z = c.spin * 2.3; }
+    } else if (c.t.two) {
+      // las motos se inclinan en las curvas; aparcadas, sobre la pata de cabra
+      const v = Math.abs(c.fwd) * M, lean = c.driver ? clamp(c.wheel * Math.min(v / 6, 1) * 0.5, -0.45, 0.45) : -0.13;
+      o.lean = lerp(o.lean || 0, lean, 1 - Math.exp(-6 * dt));
+      o.g.position.set(x, (gf + gb) / 2, z);
+      o.g.rotation.set(o.lean, -c.a, Math.atan2(gf - gb, hl * 2));
+      const rk = c.dead ? '' : c.driver === 'player' ? 'P' + player.col + player.hair : c.driver && c.rider ? 'N' + c.rider.col : '';
+      if (o.rk !== rk) {
+        if (o.rider) { o.g.remove(o.rider); o.rider = null; }
+        o.rk = rk;
+        if (rk) {
+          const r = rk[0] === 'P' ? { col: player.col, skin: player.skin, hair: player.hair, helmet: '#1d1d1f' } : c.rider;
+          o.rider = new THREE.Mesh(riderGeo(c.type, r.col, r.skin, r.hair, r.helmet), pedMat); o.rider.castShadow = true; o.g.add(o.rider);
+        }
+      }
+    } else {
+      o.g.position.set(x, (gf + gb + gl + gr) / 4, z);
+      o.g.rotation.set(o.roll + Math.atan2(gl - gr, hw * 2), -c.a, o.pitch + Math.atan2(gf - gb, hl * 2));
+    }
     if (o.beam) o.beam.visible = env3.night > 0.05 && !!c.driver;
     if (o.sb) {
-      const chase = c.ai && c.ai.chase, on = chase && Math.floor(game.time * 8) % 2;
+      const chase = (c.ai && c.ai.chase) || c.siren, on = chase && Math.floor(game.time * 8) % 2;
       o.sb.material.color.set(chase ? (on ? '#5a9bff' : '#0c1f55') : '#16357a');
       o.sr.material.color.set(chase ? (on ? '#3a0808' : '#ff3030') : '#7a1010');
       if (chase) { o.sb.material.color.multiplyScalar(on ? 4 : 1); o.sr.material.color.multiplyScalar(on ? 1 : 4); }
@@ -1205,7 +1326,7 @@ function makePedObj(p, isPlayer) {
   return { root, body, l1, l2, a1, a2 };
 }
 function placePed(o, p, moving, run, aim) {
-  o.root.position.set(p.x * M, groundPx(p.x, p.y), p.y * M);
+  o.root.position.set(p.x * M, groundPx(p.x, p.y) + (p.z || 0), p.y * M);
   o.root.rotation.y = -p.a;
   if (p.state === 'down') { o.body.rotation.z = Math.PI / 2; o.body.position.y = 0.16; o.l1.rotation.z = o.l2.rotation.z = o.a1.rotation.z = o.a2.rotation.z = 0; return; }
   o.body.rotation.z = run ? -0.12 : 0;
@@ -1231,10 +1352,17 @@ function syncPeds() {
   }
   for (const [id, o] of pedObjs) if (!seen.has(id)) { scene.remove(o.root); pedObjs.delete(id); }
   if (!playerObj) playerObj = makePedObj(player, true);
-  playerObj.root.visible = player.onFoot && !player.car;
+  playerObj.root.visible = player.onFoot && !player.car && !(cam3.footView && !player.dead);
   if (playerObj.root.visible) {
-    const sp = Math.hypot(player.vx, player.vy);
-    placePed(playerObj, player.dead ? { ...player, state: 'down' } : player, sp > 3, sp > 45, player.aimT > 0);
+    const sp = Math.hypot(player.vx, player.vy), w = weapon();
+    placePed(playerObj, player.dead ? { ...player, state: 'down' } : player, sp > 3 && player.z <= 0, sp > 45, !w.melee && !w.throw && (player.aimT > 0 || player.aiming));
+    if (player.swingT > 0 && !player.dead) { const k = player.swingT / 0.32; playerObj.a2.rotation.z = w.id === 'bate' ? 0.4 + k * 2.2 : Math.PI / 2 * Math.sin(k * Math.PI); }
+    if (player.z > 0.05) { playerObj.l1.rotation.z = 0.5; playerObj.l2.rotation.z = -0.2; }
+    if (playerObj.wid !== w.id) {
+      if (playerObj.wm) playerObj.a2.remove(playerObj.wm);
+      playerObj.wid = w.id; playerObj.wm = fx.wpnHand[w.id] ? new THREE.Mesh(fx.wpnHand[w.id], CAR_MATS) : null;
+      if (playerObj.wm) { playerObj.wm.position.set(0, -0.58, 0); playerObj.wm.castShadow = true; playerObj.a2.add(playerObj.wm); }
+    }
   }
 }
 
@@ -1253,8 +1381,9 @@ function syncFx() {
   const P = player.car || player;
   for (const p of pickups) {
     if (p.wait > 0 || Math.abs(p.x - P.x) > 1200 || Math.abs(p.y - P.y) > 1200) continue;
-    pickMesh(p.type === 'money' ? fx.money : fx.health, p.x, p.y, 0.7, true);
+    pickMesh(p.type === 'money' ? fx.money : p.type === 'health' ? fx.health : p.type === 'ammo' ? fx.wpn.pistola : fx.wpn[p.w], p.x, p.y, 0.7, true);
   }
+  for (const b of bombs) pickMesh(fx.nade, b.x, b.y, b.z - groundPx(b.x, b.y), true, true);
   for (let i = fx.used; i < fx.pool.length; i++) { fx.pool[i].cyl.visible = false; fx.pool[i].chev.visible = false; }
   for (let i = fx.pickUsed; i < fx.pick.length; i++) fx.pick[i].visible = false;
   const tp = fx.tracers.geometry.attributes.position, ta = tp.array;
@@ -1305,11 +1434,27 @@ function updateCam3(dt) {
   if (cam3.lookT < 0) cam3.look *= Math.exp(-3 * dt);
   if (!car) cam3.look = 0;
   const yaw = cam3.yaw + cam3.look;
-  const L = car ? player.car.t.w * M : 0;
+  const L = car ? player.car.t.w * M : 0, pc = player.car;
   const tall = H > W ? 1.4 : 1;
-  const want = (car ? 3.2 + L * 0.95 + sp * 0.03 : 3.3) * tall;
-  const hgt = car ? 1.1 + L * 0.06 : 1.55;
-  const tx = P.x * M, tz = P.y * M, gP = cam3.gy = lerp(cam3.gy ?? groundM(tx, tz), groundM(tx, tz), 1 - Math.exp(-12 * dt));
+  const aimFoot = !car && player.aiming && !player.dead;
+  const view = car ? cam3.carView || 0 : 0;
+  const want = (car ? (3.2 + L * (pc.t.two ? 1.6 : 0.95) + sp * 0.03) * (view === 1 ? 1.7 : 1) * (cam3.zoom || 1) : aimFoot ? 1.9 : 3.3) * tall;
+  const hgt = car ? (pc.t.two ? 1.5 : 1.1 + L * 0.06) : 1.55 + (player.z || 0);
+  const tx = P.x * M, tz = P.y * M, gTrue = car && pc.t.air ? Math.max(pc.h3, groundM(tx, tz)) : groundM(tx, tz);
+  const gP = cam3.gy = lerp(cam3.gy ?? gTrue, gTrue, 1 - Math.exp(-12 * dt));
+  // primera persona a pie y vista desde el capó
+  if ((!car && cam3.footView && !player.dead) || view === 2) {
+    const fwdO = car ? L * (pc.t.two ? 0.05 : pc.t.air ? 0.32 : 0.12) : 0.18;
+    const eye = car ? (pc.t.air ? 1.9 : pc.t.two ? 1.65 : pc.type === 'bus' ? 2.6 : pc.type === 'tractor' ? 2.3 : 1.2) : 1.62 + (player.z || 0);
+    const pitch = car ? 0.05 : cam3.pitch - 0.2;
+    camera3.position.set(tx + Math.cos(yaw) * fwdO, gP + eye, tz + Math.sin(yaw) * fwdO);
+    V.set(tx + Math.cos(yaw) * 30, gP + eye - pitch * 30, tz + Math.sin(yaw) * 30);
+    camera3.lookAt(V);
+    const fov1 = (H > W ? 72 : 64) + (car ? clamp(sp - 15, 0, 45) * 0.3 : 0);
+    if (Math.abs(camera3.fov - fov1) > 0.05) { camera3.fov = lerp(camera3.fov, fov1, 1 - Math.exp(-6 * dt)); camera3.updateProjectionMatrix(); }
+    cam.x = P.x; cam.y = P.y;
+    return;
+  }
   let allowed = want;
   for (let d = 0.6; d <= want; d += 0.3) {
     if (solidPx((tx - Math.cos(yaw) * d) * PXM, (tz - Math.sin(yaw) * d) * PXM)) { allowed = Math.max(1, d - 0.4); break; }
@@ -1319,13 +1464,13 @@ function updateCam3(dt) {
   const cd = cam3.dist * Math.cos(pitch), ch = hgt + cam3.dist * Math.sin(pitch) + (car ? 0.75 : 0.2);
   const sh = game.shake * 0.02;
   camera3.position.set(tx - Math.cos(yaw) * cd + (R() - 0.5) * sh, gP + ch + (R() - 0.5) * sh, tz - Math.sin(yaw) * cd + (R() - 0.5) * sh);
-  const side = car ? 0 : 0.45;
+  const side = car ? 0 : aimFoot ? 0.7 : 0.45;
   camera3.position.x += -Math.sin(yaw) * side; camera3.position.z += Math.cos(yaw) * side;
   // que la cámara no se meta bajo la ladera
   camera3.position.y = Math.max(camera3.position.y, groundM(camera3.position.x, camera3.position.z) + 0.6);
   V.set(tx + Math.cos(yaw) * (car ? 6 : 8) - Math.sin(yaw) * side, gP + hgt + (car ? 0.35 : 0.15) - pitch * 2, tz + Math.sin(yaw) * (car ? 6 : 8) + Math.cos(yaw) * side);
   camera3.lookAt(V);
-  const fov = (H > W ? 66 : 56) + clamp(sp - 15, 0, 45) * 0.3;
+  const fov = (H > W ? 66 : 56) + clamp(sp - 15, 0, 45) * 0.3 - (aimFoot ? 12 : 0);
   if (Math.abs(camera3.fov - fov) > 0.05) { camera3.fov = lerp(camera3.fov, fov, 1 - Math.exp(-3 * dt)); camera3.updateProjectionMatrix(); }
   cam.x = P.x; cam.y = P.y;
 }

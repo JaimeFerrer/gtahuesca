@@ -19,17 +19,34 @@ y visita `http://localhost:8000`.
 | Teclado | Acción |
 | --- | --- |
 | W / S (o flechas) | Andar, acelerar y frenar |
-| A / D | Girar |
-| Ratón | Mirar (clic para capturarlo, Esc para soltarlo; o arrastrar con el botón derecho) |
-| Clic | Disparar hacia la mira |
-| E / F / Intro | Subir o bajar del coche (y robarlo) |
-| Espacio | Disparar a pie, freno de mano en coche |
-| Mayús | Correr |
-| M | Mapa de Huesca |
-| H / R | Claxon / cambiar de radio |
-| N / P | Sonido / pausa |
+| A / D | Girar (apuntando, moverse de lado) |
+| Ratón | Mirar (clic para capturarlo, Esc para soltarlo) |
+| Clic / Ctrl | Disparar, golpear o lanzar una granada |
+| Clic derecho | Apuntar de cerca, por encima del hombro |
+| Q / E, 1–5, rueda | Cambiar de arma: puños, bate, pistola, escopeta, granadas |
+| G | Puñetazo rápido |
+| Espacio | Saltar a pie, freno de mano en coche, subir en helicóptero |
+| Mayús | Correr (en helicóptero, bajar; también C) |
+| F / Intro | Subir o bajar de un vehículo, o pedir en el local que tienes delante |
+| V | Cambiar de vista: primera o tercera persona; en coche, cerca, lejos o capó |
+| Rueda (en coche) | Acercar o alejar la cámara |
+| R / Mayús+R | Emisora siguiente o anterior |
+| 2 (en coche patrulla) | Sirena: el tráfico se aparta |
+| H | Claxon |
+| M / N / P | Mapa / sonido / pausa |
 
-En móvil aparecen un joystick y botones táctiles; arrastrando en la pantalla se mueve la cámara.
+**Mando de PlayStation** (o cualquier mando estándar): stick izquierdo para moverte y conducir, derecho para mirar, R2 disparar o acelerar, L2 apuntar o frenar, ✕ correr o freno de mano (subir en helicóptero), □ saltar (bajar en helicóptero), △ subir o bajar, ○ puñetazo, L1/R1 arma o emisora, R3 vista, Create mapa y Options pausa.
+
+En móvil aparecen un joystick y botones táctiles (disparo, subir/bajar, saltar, arma, vista y bajar en el helicóptero); arrastrando en la pantalla se mueve la cámara.
+
+### Por la ciudad
+
+- **Armas**: empiezas con puños y pistola. El bate, la escopeta, las granadas y la munición están repartidos por la ciudad (El Alcoraz, el Parque Miguel Servet, la Estación…). El bate también se compra en las tiendas de deportes.
+- **Vehículos**: además de coches, autobuses y tractores, hay motos, scooters y bicis por las calles, y un helicóptero sanitario en el helipuerto del Hospital San Jorge (H en el mapa).
+- **Talleres (T)**: el Pinta y Pinta y varios talleres mecánicos reales reparan el coche, lo pintan y te quitan las estrellas por 100 €.
+- **Casa de Nacho (C)**: en el Casco Antiguo. Entrar guarda la partida (misiones, dinero, armas, munición y hora) y te cura.
+- **Pedir en los locales**: delante de un bar, cafetería, restaurante, panadería, pastelería, farmacia, hotel, tienda de ropa, peluquería o tienda de deportes real, pulsa F para pedir: una caña y una tapa, un café con trenza de Huesca, el menú del día, un pastel ruso, un botiquín… Cuestan dinero y te curan. La ropa nueva te quita una estrella.
+- **Menú**: continuar o empezar de cero, lista de misiones, controles y ajustes (calidad gráfica, sensibilidad del ratón y volumen).
 
 ## La ciudad
 
@@ -76,7 +93,7 @@ Datos del mapa © colaboradores de OpenStreetMap, con licencia ODbL.
 4. **Albahaca de San Lorenzo**: recoge seis ramitos para la peña.
 5. **El gran golpe del Casino**: asalta el Círculo Oscense y huye con cuatro estrellas por el camino de Montearagón.
 
-También hay tráfico con IA, peatones, policía que te persigue por la red de calles, nivel de búsqueda de 1 a 5 estrellas, taller Pinta y Pinta para quitarte la búsqueda, ciclo de día y noche, minimapa que gira con la cámara y velocímetro, y la partida se guarda en el navegador.
+También hay tráfico con IA, peatones, policía que te persigue por la red de calles, nivel de búsqueda de 1 a 5 estrellas, talleres para quitarte la búsqueda, ciclo de día y noche, minimapa que gira con la cámara y velocímetro, y la partida se guarda en el navegador.
 
 ## Código
 
@@ -89,6 +106,7 @@ También hay tráfico con IA, peatones, policía que te persigue por la red de c
 | `src/missions.js` | Historia y misiones |
 | `src/render.js` | Pintado del suelo (texturas del terreno y minimapa) |
 | `src/render3d.js` | Escena 3D: edificios, árboles, farolas, coches, peatones, cielo, luz y cámara |
+| `src/extras.js` | Armas, locales, talleres, casa, helicóptero, mando, vistas y menú |
 | `src/main.js` | Bucle principal, controles, HUD y minimapa |
 | `vendor/three.min.js` | Three.js r149 (licencia MIT) |
 | `src/audio.js` | Sonido sintetizado con WebAudio |

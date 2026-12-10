@@ -1,6 +1,6 @@
 // Vehículos, peatones, policía, balas y partículas
 let uid = 0;
-const cars = [], peds = [], bullets = [], parts = [], pickups = [];
+const cars = [], peds = [], bullets = [], parts = [], pickups = [], bombs = [];
 
 // Medidas reales en píxeles (8 px = 1 m): w = largo, h = ancho. max en px/s (km/h = max / 8 * 3.6),
 // acc en px/s², r = radio de giro mínimo en metros
@@ -13,8 +13,14 @@ const CAR_TYPES = {
   bus: { w: 96, h: 20.4, max: 215, acc: 30, r: 10.5, hp: 300, m: 4, cols: ['#c8202f'] },
   tractor: { w: 35, h: 19, max: 95, acc: 32, r: 5, hp: 220, m: 2, cols: ['#2e7d34', '#c62f1c'] },
   policia: { w: 38.5, h: 14.8, max: 450, acc: 88, r: 5.6, hp: 160, m: 1.4, cols: ['#f2f4f8'] },
+  // dos ruedas: moto de 2,1 m, scooter de 1,9 m y bici de 1,75 m
+  moto: { w: 17, h: 6.4, max: 470, acc: 115, r: 3.2, hp: 60, m: 0.45, two: true, cols: ['#c8161a', '#1f1f22', '#f2f2f0', '#1f5fd0', '#2f8a3a', '#f2a200'] },
+  scooter: { w: 15, h: 6, max: 250, acc: 75, r: 2.6, hp: 45, m: 0.35, two: true, cols: ['#e9e4d6', '#8fc6c0', '#c4302b', '#2b2b2b', '#f2c200'] },
+  bici: { w: 14, h: 4.8, max: 120, acc: 42, r: 2.2, hp: 30, m: 0.25, two: true, pedal: true, cols: ['#1f6fd0', '#c4302b', '#2b2b2b', '#e8e8e8', '#2f8a3a'] },
+  // helicóptero sanitario de 11,5 m (solo en el helipuerto del Hospital San Jorge)
+  heli: { w: 92, h: 22, max: 420, acc: 95, r: 4, hp: 240, m: 3, air: true, cols: ['#eef0f2'] },
 };
-const TRAFFIC_MIX = [['compacto', 34], ['berlina', 26], ['furgoneta', 12], ['taxi', 9], ['deportivo', 5], ['bus', 4], ['tractor', 5], ['policia', 5]];
+const TRAFFIC_MIX = [['compacto', 28], ['berlina', 22], ['furgoneta', 11], ['taxi', 8], ['deportivo', 5], ['bus', 4], ['tractor', 4], ['policia', 4], ['moto', 6], ['scooter', 5], ['bici', 3]];
 function pickType() {
   let s = R() * 100;
   for (const [t, w] of TRAFFIC_MIX) { s -= w; if (s <= 0) return t; }
@@ -24,6 +30,8 @@ function pickType() {
 function makeCar(type, x, y, a, col) {
   const t = CAR_TYPES[type];
   const c = { kind: 'car', type, t, x, y, a, vx: 0, vy: 0, fwd: 0, col: col || pick(t.cols), hp: t.hp, driver: null, ai: null, dead: false, burn: 0, id: ++uid, stuck: 0, rev: 0, keep: false, copCd: 0, wheel: 0 };
+  if (t.two) c.rider = { col: pick(SHIRT), skin: pick(SKIN), hair: pick(HAIR), helmet: pick(['#1d1d1f', '#e8e8e8', '#c4302b', '#1f5fd0', '#f2c200']) };
+  if (t.air) { c.h3 = groundPx(x, y); c.rotor = 0; c.vz = 0; c.tilt = 0; c.bank = 0; c.spin = 0; }
   cars.push(c);
   return c;
 }
@@ -73,6 +81,58 @@ function carPhysics(c, thr, steer, hb, dt) {
   if (hb && Math.abs(lat) > 120 && R() < 0.5) puff(c.x - nc * t.w / 2, c.y - ns * t.w / 2, '#2a2a2a', 0.5, 4);
 }
 
+// Helicóptero: thr adelante/atrás, yaw girar, lift subir (+1) o bajar (-1)
+const airborne = (c) => c.t.air && c.h3 - groundPx(c.x, c.y) > 0.4;
+function heliPhysics(c, thr, yaw, lift, dt) {
+  const t = c.t, g = groundPx(c.x, c.y);
+  c.rotor = lerp(c.rotor, c.driver && !c.dead ? 1 : 0, 1 - Math.exp(-0.7 * dt));
+  c.spin += c.rotor * 28 * dt;
+  const power = c.rotor > 0.8, air = c.h3 - g > 0.4;
+  c.vz = lerp(c.vz, power ? lift * 7 : (air ? -4 : 0), 1 - Math.exp(-2.2 * dt));
+  c.h3 += c.vz * dt;
+  if (c.h3 < g) { if (c.vz < -9) damageCar(c, (-c.vz - 9) * 12); c.h3 = g; c.vz = 0; }
+  c.h3 = Math.min(c.h3, g + 160);
+  const cs = Math.cos(c.a), sn = Math.sin(c.a);
+  let fwd = c.vx * cs + c.vy * sn, lat = -c.vx * sn + c.vy * cs;
+  if (air && power) { fwd += thr * t.acc * dt; c.a += yaw * 1.4 * dt; }
+  fwd *= Math.exp(-(air ? 0.45 : 6) * dt); lat *= Math.exp(-(air ? 1.6 : 6) * dt);
+  fwd = clamp(fwd, -t.max * 0.3, t.max);
+  c.tilt = lerp(c.tilt, air ? thr * 0.2 : 0, 1 - Math.exp(-3 * dt));
+  c.bank = lerp(c.bank, air ? yaw * 0.22 : 0, 1 - Math.exp(-3 * dt));
+  const nc = Math.cos(c.a), ns = Math.sin(c.a);
+  c.vx = fwd * nc - lat * ns; c.vy = fwd * ns + lat * nc; c.fwd = fwd;
+  c.x += c.vx * dt; c.y += c.vy * dt;
+  c.x = clamp(c.x, 40, WORLD_W - 40); c.y = clamp(c.y, 40, WORLD_H - 40);
+}
+
+// ---------------- Granadas ----------------
+function throwGrenade(x, y, a, h0) {
+  const sp = 15 * PXM;
+  bombs.push({ x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, z: h0 + 1.6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 6, t: 2.4 });
+}
+function explodeAt(x, y, owner) {
+  Sfx.boom(); shake(10);
+  for (let i = 0; i < 30; i++) { const a = R() * TAU, s = rr(40, 240); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rr(0.3, 1), max: 1, size: rr(5, 12), col: pick(['#ffcc33', '#ff7b1c', '#e03b12', '#555']), drag: 2.5 }); }
+  for (let i = 0; i < 10; i++) puff(x + rr(-16, 16), y + rr(-16, 16), '#3a3a3a', 2, 16);
+  for (const o of cars) if (!airborne(o) && dist(o.x, o.y, x, y) < 90) { damageCar(o, 90 - dist(o.x, o.y, x, y) * 0.5); o.lastHit = owner; const a = Math.atan2(o.y - y, o.x - x); o.vx += Math.cos(a) * 160; o.vy += Math.sin(a) * 160; }
+  for (const p of peds) if (dist(p.x, p.y, x, y) < 80) { knockPed(p, Math.atan2(p.y - y, p.x - x), 220); if (owner === 'player') crime(p.cop ? 4 : 2, p.x, p.y, p.cop); }
+  if (player.onFoot && dist(player.x, player.y, x, y) < 80) { player.hp -= 60 - dist(player.x, player.y, x, y) * 0.5; flash(0.6); }
+  if (owner === 'player') crime(2, x, y);
+}
+function updateBombs(dt) {
+  for (const b of bombs) {
+    b.t -= dt;
+    b.vz -= 9.8 * dt;
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (solidPx(nx, ny)) { b.vx *= -0.4; b.vy *= -0.4; } else { b.x = nx; b.y = ny; }
+    b.z += b.vz * dt;
+    const g = groundPx(b.x, b.y);
+    if (b.z < g + 0.08) { b.z = g + 0.08; b.vz = Math.abs(b.vz) > 1.5 ? -b.vz * 0.35 : 0; b.vx *= 0.6; b.vy *= 0.6; }
+    if (b.t <= 0) explodeAt(b.x, b.y, 'player');
+  }
+  for (let i = bombs.length - 1; i >= 0; i--) if (bombs[i].t <= 0) bombs.splice(i, 1);
+}
+
 function circleVsWorld(x, y, r) {
   let px = 0, py = 0, hit = false;
   const tx0 = Math.floor((x - r) / T), tx1 = Math.floor((x + r) / T), ty0 = Math.floor((y - r) / T), ty1 = Math.floor((y + r) / T);
@@ -103,6 +163,7 @@ function carCircles(c) {
 }
 
 function carWorld(c) {
+  if (c.t.air && c.h3 - groundPx(c.x, c.y) > 18) return; // el helicóptero vuela por encima de casi todo
   let tx = 0, ty = 0, hit = false;
   for (const ci of carCircles(c)) {
     const res = circleVsWorld(ci.x + tx, ci.y + ty, ci.r);
@@ -125,6 +186,7 @@ function carWorld(c) {
 
 function carCar(a, b) {
   if (Math.abs(a.x - b.x) > 110 || Math.abs(a.y - b.y) > 110) return;
+  if ((a.t.air && airborne(a)) || (b.t.air && airborne(b))) return;
   const ca = carCircles(a), cb = carCircles(b);
   for (const p of ca) for (const q of cb) {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), rs = p.r + q.r;
@@ -292,6 +354,7 @@ function aiDrive(c, dt) {
     let turnAhead = wp.turn ? d : Infinity;
     if (ai.wps[1] && ai.wps[1].turn) turnAhead = Math.min(turnAhead, d + dist(wp.x, wp.y, ai.wps[1].x, ai.wps[1].y));
     if (turnAhead < Infinity) vdes = Math.min(vdes, (ai.chase ? 90 : 55) + turnAhead * (ai.chase ? 1.3 : 0.9));
+    if (c.yieldT > 0) { c.yieldT -= dt; vdes = Math.min(vdes, 30); }
     if (c.ignore > 0) c.ignore -= dt;
     else if (!ai.chase && blockedAhead(c)) {
       vdes = 0; c.wait = (c.wait || 0) + dt;
@@ -323,10 +386,11 @@ function spawnTrafficCar(cam, police) {
     let type = police ? 'policia' : pickType();
     if ((type === 'bus' || type === 'furgoneta') && e.ci >= 6) type = 'compacto';
     if (type === 'tractor' && dist(x, y, CITY.x, CITY.y) < 900 * PXM) type = 'berlina';
+    if (type === 'bici' && e.ci <= 2) type = 'moto';
     const c = makeCar(type, x, y, Math.atan2(e.dy, e.dx));
     c.driver = type === 'policia' ? 'cop' : 'npc';
     const base = CRUISE[e.ci] || 100;
-    c.ai = { edge: id, wps: [], cruise: type === 'tractor' ? 70 : type === 'bus' ? Math.min(base, 105) : base * rr(0.85, 1.15), chase: false };
+    c.ai = { edge: id, wps: [], cruise: type === 'tractor' ? 70 : type === 'bus' ? Math.min(base, 105) : type === 'bici' ? Math.min(base, 48) : type === 'scooter' ? Math.min(base, 95) : base * rr(0.85, 1.15), chase: false };
     if (police) { c.ai.chase = true; c.ai.cruise = c.t.max * 0.8; }
     const B = nodes[e.b];
     c.ai.wps.push({ x: B.px + l.nx, y: B.py + l.ny, turn: false, edge: id });
@@ -350,7 +414,7 @@ function spawnParkedCar(cam, anywhere) {
     const d = dist(x, y, cam.x, cam.y);
     if (!anywhere && (d < 300 || onScreen(x, y, 60))) continue;
     if (tileAtPx(x, y) !== ROAD || cars.some((o) => dist(o.x, o.y, x, y) < 48)) continue;
-    const type = pick(['compacto', 'compacto', 'berlina', 'berlina', 'furgoneta', 'compacto', 'berlina', 'deportivo']);
+    const type = pick(['compacto', 'compacto', 'berlina', 'berlina', 'furgoneta', 'compacto', 'berlina', 'deportivo', 'moto', 'scooter']);
     const c = makeCar(type, x, y, Math.atan2(e.dy, e.dx) + (side < 0 && !e.ow ? Math.PI : 0));
     c.parked = true;
     return c;
@@ -433,10 +497,10 @@ function spawnPed(cam) {
 }
 
 // ---------------- Balas y partículas ----------------
-function fireBullet(x, y, a, owner) {
-  bullets.push({ x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, life: 0.65, owner });
+function fireBullet(x, y, a, owner, life, dmg, quiet) {
+  bullets.push({ x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, life: life || 0.65, owner, dmg: dmg || 25 });
   parts.push({ x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, vx: 0, vy: 0, life: 0.06, max: 0.06, size: 7, col: '#fff2a8', drag: 0 });
-  Sfx.shot();
+  if (!quiet) Sfx.shot();
   for (const p of peds) if (p.state === 'walk' && dist(p.x, p.y, x, y) < 380) scare(p, x, y);
 }
 
@@ -453,13 +517,14 @@ function updateBullets(dt) {
       if (solidPx(b.x, b.y)) { b.life = 0; spark(b.x, b.y); break; }
       if (b.owner === 'player') {
         for (const p of peds) if (p.state !== 'down' && dist(p.x, p.y, b.x, b.y) < 11) {
-          p.hp -= 25; b.life = 0;
+          p.hp -= b.dmg; b.life = 0;
           if (p.hp <= 0) { knockPed(p, Math.atan2(b.vy, b.vx), 120); crime(p.cop ? 4 : 2, p.x, p.y, p.cop); }
           else { scare(p, b.x - b.vx, b.y - b.vy); crime(p.cop ? 3 : 1, p.x, p.y, p.cop); }
           break;
         }
         if (b.life > 0) for (const c of cars) if (c !== player.car && pointInCar(c, b.x, b.y, 0)) {
-          damageCar(c, 9); c.lastHit = 'player'; b.life = 0; spark(b.x, b.y);
+          if (airborne(c) && c.h3 - groundPx(c.x, c.y) > 4) continue;
+          damageCar(c, b.dmg * 0.36); c.lastHit = 'player'; b.life = 0; spark(b.x, b.y);
           if (c.driver === 'cop') crime(2, c.x, c.y, true);
           else if (c.driver === 'npc' && c.ai) c.ai.cruise = Math.min(c.t.max, c.ai.cruise * 1.6);
           break;

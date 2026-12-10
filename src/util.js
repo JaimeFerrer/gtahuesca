@@ -41,3 +41,10 @@ function rrect(ctx, x, y, w, h, r) {
 function fmtMoney(n) {
   return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 }
+// Ajustes guardados en este navegador (calidad, sensibilidad, volumen)
+const SETTINGS = (() => {
+  const d = { q: 'auto', sens: 1, vol: 0.8 };
+  try { Object.assign(d, JSON.parse(localStorage.getItem('huesca-salvaje-ajustes') || '{}')); } catch (e) { }
+  return d;
+})();
+function saveSettings() { try { localStorage.setItem('huesca-salvaje-ajustes', JSON.stringify(SETTINGS)); } catch (e) { } }

@@ -173,10 +173,18 @@ function endMission(win, why) {
 function failMission(why) { if (mission) endMission(false, why); }
 
 function save() {
-  try { localStorage.setItem('huesca-salvaje-2', JSON.stringify({ next: story.next, money: player.money })); } catch (e) { }
+  const d = { next: story.next, money: player.money, clock: game.clock, own: arsenal.own, ammo: arsenal.ammo };
+  try { localStorage.setItem('huesca-salvaje-2', JSON.stringify(d)); } catch (e) { }
 }
 function load(data) {
   let d = data && data.next !== undefined ? data : null;
   if (!d) try { d = JSON.parse(localStorage.getItem('huesca-salvaje-2') || 'null'); } catch (e) { }
-  if (d) { story.next = clamp(d.next | 0, 0, MISSIONS.length); player.money = Math.max(0, +d.money || 200); }
+  if (d) {
+    story.next = clamp(d.next | 0, 0, MISSIONS.length); player.money = Math.max(0, +d.money || 200);
+    if (d.clock >= 0) game.clock = +d.clock % 1440;
+    for (const w of WEAPONS) {
+      if (d.own && d.own[w.id]) arsenal.own[w.id] = true;
+      if (d.ammo && d.ammo[w.id] >= 0) arsenal.ammo[w.id] = Math.min(999, d.ammo[w.id] | 0);
+    }
+  }
 }

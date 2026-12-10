@@ -39,8 +39,22 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 .osm{margin:12px 0 0;font-size:13px;color:#6b5a3e}.osm a{color:inherit}
 .tkeys{display:none;margin:14px 0 0;font-size:15px;color:#4a3d28}
 @media (pointer:coarse){.keys{display:none}.tkeys{display:block}}
+#b-jump{right:max(20px,env(safe-area-inset-right));bottom:max(126px,calc(env(safe-area-inset-bottom) + 106px));width:60px;height:60px}
+#b-weap{right:max(96px,calc(env(safe-area-inset-right) + 76px));bottom:max(110px,calc(env(safe-area-inset-bottom) + 90px));width:56px;height:56px;font-size:11px}
+#b-view{right:max(26px,env(safe-area-inset-right));bottom:max(198px,calc(env(safe-area-inset-bottom) + 178px));width:48px;height:48px;font-size:10px}
+#b-down{right:max(160px,calc(env(safe-area-inset-right) + 140px));bottom:max(110px,calc(env(safe-area-inset-bottom) + 90px));width:56px;height:56px;font-size:11px}
 @media (max-width:520px){.keys{grid-template-columns:minmax(0,1fr)}.inner{padding:14px 16px 18px}.lead{font-size:15px;margin:8px 0 12px}}
 @media (max-height:640px){.card svg{display:none}}
+button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink);font-size:15px;padding:10px 16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.tab{font:800 14px Archivo,sans-serif;padding:8px 12px;min-height:38px;border-radius:999px;background:#efe3c2;color:var(--ink);box-shadow:none}
+.tab[aria-expanded=true]{background:var(--ink);color:var(--paper)}
+.panel{margin-top:10px;max-height:34vh;overflow:auto;font-size:14px;color:#4a3d28}
+.panel .keys{margin-top:0}
+.panel p{margin:6px 0}
+.panel ol{margin:0;padding-left:20px}.panel li.done{color:#8a7a5e;text-decoration:line-through}
+.panel label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;font-weight:600}
+.panel select,.panel input{font:inherit;max-width:55%}
 #pause{align-items:center;justify-content:center;background:rgba(10,8,4,.6)}
 #pause .card{width:min(380px,100%);text-align:center}
 #pause h2{font:400 32px Bungee,Archivo,sans-serif;margin:0 0 6px}
@@ -52,7 +66,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 .tb.on{background:var(--gold);color:var(--ink)}
 #b-act{right:max(20px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:86px;height:86px;background:rgba(180,85,58,.85)}
 #b-enter{right:max(118px,calc(env(safe-area-inset-right) + 98px));bottom:max(22px,env(safe-area-inset-bottom))}
-#b-map{right:max(26px,env(safe-area-inset-right));bottom:max(126px,calc(env(safe-area-inset-bottom) + 106px));width:52px;height:52px;font-size:10px}
+#b-map{left:50%;margin-left:30px;top:max(12px,env(safe-area-inset-top));width:44px;height:44px;font-size:10px}
 #b-pause{left:50%;margin-left:-22px;top:max(12px,env(safe-area-inset-top));width:44px;height:44px;font-size:14px}
 #touch{top:0;height:auto}
 </style>
@@ -78,20 +92,44 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
     <div class="inner">
       <h1>Huesca <span>Salvaje</span></h1>
       <p class="lead">La Huesca real, calle a calle: el Coso, la Catedral, el Parque Miguel Servet, el Isuela y sus sentidos únicos. Roba coches, reparte trenzas y huye de la Policía hasta Montearagón.</p>
-      <div class="row"><button id="play">Jugar</button><span id="progress">5 misiones · mapa real</span></div>
-      <div class="keys">
-        <span><b>W S</b> andar o acelerar y frenar</span>
-        <span><b>A D</b> girar</span>
-        <span><b>Ratón</b> mirar · <b>clic</b> disparar</span>
-        <span><b>E</b> subir o bajar del coche</span>
-        <span><b>Espacio</b> disparar o freno de mano</span>
-        <span><b>Mayús</b> correr · <b>Esc</b> soltar ratón</span>
-        <span><b>M</b> mapa de Huesca</span>
-        <span><b>H</b> claxon · <b>R</b> radio</span>
-        <span><b>N</b> sonido · <b>P</b> pausa</span>
+      <div class="row"><button id="play">Jugar</button><button id="newgame" class="ghost" hidden>Nueva partida</button><span id="progress">5 misiones · mapa real</span></div>
+      <nav class="tabs" aria-label="Menú">
+        <button class="tab" data-p="p-ctl" aria-expanded="false">Controles</button>
+        <button class="tab" data-p="p-mis" aria-expanded="false">Misiones</button>
+        <button class="tab" data-p="p-set" aria-expanded="false">Ajustes</button>
+        <button class="tab" data-p="p-about" aria-expanded="false">Acerca</button>
+      </nav>
+      <div class="panel" id="p-ctl" hidden>
+        <div class="keys">
+          <span><b>W S</b> andar · acelerar y frenar</span>
+          <span><b>A D</b> girar</span>
+          <span><b>Ratón</b> mirar · <b>clic</b> disparar o golpear</span>
+          <span><b>Clic dcho.</b> apuntar de cerca</span>
+          <span><b>Q E</b>, <b>1–5</b> o <b>rueda</b> cambiar de arma</span>
+          <span><b>Espacio</b> saltar · freno de mano</span>
+          <span><b>G</b> puñetazo · <b>Mayús</b> correr</span>
+          <span><b>F</b> subir o bajar · pedir en un local</span>
+          <span><b>V</b> cambiar de vista · <b>rueda</b> zoom en coche</span>
+          <span><b>R</b> / <b>Mayús+R</b> radio · <b>H</b> claxon</span>
+          <span><b>2</b> sirena en el coche patrulla</span>
+          <span><b>Helicóptero</b>: Espacio sube, Mayús o C baja</span>
+          <span><b>M</b> mapa · <b>N</b> sonido · <b>P</b> pausa</span>
+          <span><b>Mando PlayStation</b>: R2/L2, ✕ △ □ ○, L1/R1, R3</span>
+        </div>
+        <p class="tkeys">Joystick para andar y conducir. Arrastra en la pantalla para mirar. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches y pedir en los locales.</p>
       </div>
-      <p class="osm">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL)</p>
-      <p class="tkeys">Joystick para andar y conducir. Arrastra en la pantalla para mirar. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches.</p>
+      <div class="panel" id="p-mis" hidden><ol id="mislist"></ol></div>
+      <div class="panel" id="p-set" hidden>
+        <label>Calidad gráfica <select id="s-q"><option value="auto">Automática</option><option value="baja">Baja (móvil, portátil antiguo)</option><option value="alta">Alta</option></select></label>
+        <label>Sensibilidad del ratón <input id="s-sens" type="range" min="0.4" max="2" step="0.1"></label>
+        <label>Volumen <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
+        <p class="note" id="s-note" hidden>La calidad nueva se aplica al recargar la página.</p>
+      </div>
+      <div class="panel" id="p-about" hidden>
+        <p>Huesca a escala real, calle a calle, con los datos de OpenStreetMap: edificios con su altura, 1.000 negocios con su nombre, vallas, la muralla y el relieve real del terreno (SRTM).</p>
+        <p><b>Talleres (T)</b>: reparan el coche y te quitan las estrellas por 100 €. <b>Casa de Nacho (C)</b>: guarda la partida y te cura. <b>Helipuerto (H)</b>: hay un helicóptero en el Hospital San Jorge. Las armas están repartidas por la ciudad.</p>
+        <p class="osm">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL). Relieve: Terrarium (Mapzen/AWS), datos SRTM. Juego sin ánimo de lucro, hecho con Three.js.</p>
+      </div>
     </div>
   </div>
 </div>
@@ -99,7 +137,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 <div class="overlay" id="pause" hidden>
   <div class="card"><div class="inner">
     <h2>Pausa</h2>
-    <p class="lead" style="margin-inline:auto">Sigue el punto amarillo para la siguiente misión. Con estrellas, el taller Pinta y Pinta te deja limpio por 100 €.</p>
+    <p class="lead" style="margin-inline:auto">Sigue el punto amarillo para la siguiente misión. Con estrellas, cualquier taller (T) te deja limpio por 100 €. En casa (C) se guarda la partida.</p>
     <button id="resume">Seguir</button>
   </div></div>
 </div>
@@ -109,6 +147,10 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
   <button class="tb" id="b-act">Disparo<br>Freno</button>
   <button class="tb" id="b-enter">Subir<br>Bajar</button>
   <button class="tb" id="b-map">Mapa</button>
+  <button class="tb" id="b-jump">Saltar<br>Subir</button>
+  <button class="tb" id="b-weap">Arma</button>
+  <button class="tb" id="b-view">Vista</button>
+  <button class="tb" id="b-down" hidden>Bajar</button>
   <button class="tb" id="b-pause">II</button>
 </div>
 
@@ -123,6 +165,7 @@ button:focus-visible{outline:3px solid var(--terra);outline-offset:3px}
 <script src="src/missions.js"></script>
 <script src="src/render.js"></script>
 <script src="src/render3d.js"></script>
+<script src="src/extras.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

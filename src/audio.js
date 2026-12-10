@@ -6,7 +6,7 @@ const Sfx = {
     try {
       const C = window.AudioContext || window.webkitAudioContext;
       this.ctx = new C();
-      this.master = this.ctx.createGain(); this.master.gain.value = 0.45; this.master.connect(this.ctx.destination);
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.56 * SETTINGS.vol; this.master.connect(this.ctx.destination);
       const len = this.ctx.sampleRate;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
@@ -22,7 +22,7 @@ const Sfx = {
       this.sir.connect(this.sirG); this.sirG.connect(this.master); this.sir.start();
     } catch (e) { this.ctx = null; }
   },
-  toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.45; },
+  toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.56 * SETTINGS.vol; },
   noise(dur, freq, type, vol) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;

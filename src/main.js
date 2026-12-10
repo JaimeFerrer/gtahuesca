@@ -3,7 +3,7 @@ const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const game = { time: 0, clock: 12 * 60, hour: 12, state: 'menu', paused: false, bigMap: false, shake: 0, flash: 0, msgs: [], banner: null, dialog: null, hintCd: 0, district: '', districtT: 0, radio: '', radioT: 0 };
 const cam = { x: 55 * T, y: 50 * T, z: 1 };
-const player = { x: 60 * T, y: 73.6 * T, a: -Math.PI / 2, vx: 0, vy: 0, onFoot: true, car: null, hp: 100, money: 200, wanted: 0, heat: 0, escape: 0, fireCd: 0, aimT: 0, anim: 0, col: '#ff7a1a', skin: '#e9b98f', hair: '#3a2416', state: 'walk', dead: false, busted: false, respawnT: 0 };
+const player = { x: 60 * T, y: 73.6 * T, a: -Math.PI / 2, vx: 0, vy: 0, onFoot: true, car: null, hp: 100, money: 200, wanted: 0, heat: 0, escape: 0, fireCd: 0, aimT: 0, anim: 0, col: '#ff7a1a', skin: '#e9b98f', hair: '#3a2416', state: 'walk', dead: false, busted: false, respawnT: 0, z: 0, vz: 0, swingT: 0, aiming: false };
 const WANT_HEAT = [0, 1, 4, 9, 16, 26];
 const RADIOS = ['Radio Cierzo FM', 'Onda Somontano', 'Peñas FM 104.5', 'Jota Rock Radio', 'Radio Alcoraz', 'Mallos FM'];
 
@@ -55,6 +55,8 @@ function respawn() {
   player.money -= wasBusted ? Math.min(player.money, Math.max(100, player.money * 0.1)) : Math.min(player.money, 100);
   failMission(wasBusted ? 'Te ha pillado la Policía' : 'Has acabado en el hospital');
   if (player.car) { player.car.driver = null; player.car = null; }
+  if (wasBusted) { for (const w of WEAPONS) if (!w.melee) arsenal.ammo[w.id] = w.id === 'pistola' ? 30 : 0; arsenal.cur = 2; }
+  player.z = 0; player.vz = 0;
   player.onFoot = true; player.hp = 100; player.wanted = 0; player.heat = 0; player.dead = false; player.busted = false;
   const p = wasBusted ? PLACES.comisaria : PLACES.hospital;
   player.x = p.x; player.y = p.y; player.vx = player.vy = 0;
@@ -76,12 +78,20 @@ window.addEventListener('keydown', (e) => {
   Sfx.init();
   if (game.state === 'menu' && (e.code === 'Enter' || e.code === 'Space')) { startGame(); return; }
   if (game.state !== 'play') return;
-  if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') enterExit();
+  if (e.code === 'KeyF' || e.code === 'Enter') interact();
+  if (e.code === 'KeyV') cycleView();
+  if (player.onFoot) {
+    if (e.code === 'KeyQ') cycleWeapon(-1);
+    if (e.code === 'KeyE') cycleWeapon(1);
+    const dg = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    if (dg >= 0) selectWeapon(dg);
+    if (e.code === 'Space' && player.z <= 0.01 && !player.dead && !player.busted) { player.vz = 4.6; Sfx.noise(0.06, 500, 'lowpass', 0.12); }
+  } else if (e.code === 'Digit2') toggleSiren();
   if (e.code === 'KeyM' || e.code === 'Tab') game.bigMap = !game.bigMap;
   if (e.code === 'KeyN') Sfx.toggle();
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyH' && player.car) Sfx.horn();
-  if (e.code === 'KeyR' && player.car) { game.radio = RADIOS[(RADIOS.indexOf(game.radio) + 1) % RADIOS.length]; game.radioT = 3; }
+  if (e.code === 'KeyR' && player.car) nextRadio(e.shiftKey ? -1 : 1);
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -89,6 +99,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 const locked = () => document.pointerLockElement === cv;
 function lookBy(dx, dy) {
   if (game.state !== 'play' || game.paused) return;
+  dx *= SETTINGS.sens; dy *= SETTINGS.sens;
   if (player.car) { cam3.look = clamp(cam3.look + dx * 0.004, -Math.PI, Math.PI); cam3.lookT = 1.5; }
   else player.a += dx * 0.0032;
   cam3.pitch = clamp(cam3.pitch + dy * 0.0025, -0.2, 0.85);
@@ -105,6 +116,12 @@ cv.addEventListener('mousedown', (e) => {
   mouse.down = true; mouse.used = true;
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (game.state !== 'play' || game.paused) return;
+  if (player.car) cam3.zoom = clamp((cam3.zoom || 1) * (e.deltaY > 0 ? 1.1 : 0.9), 0.6, 2.2);
+  else cycleWeapon(e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
 window.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; else mouse.down = false; });
 // Táctil: arrastrar fuera de los controles gira la cámara
 let lookId = null, lookX = 0, lookY = 0;
@@ -147,7 +164,11 @@ function setupTouch() {
     const u = () => { b.classList.remove('on'); if (upf) upf(); };
     b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('pointerleave', u);
   };
-  btn('b-enter', () => game.state === 'play' && enterExit());
+  btn('b-enter', () => game.state === 'play' && interact());
+  btn('b-jump', () => { if (player.onFoot && player.z <= 0.01) player.vz = 4.6; else touch.up = true; }, () => (touch.up = false));
+  btn('b-weap', () => (player.onFoot ? cycleWeapon(1) : player.car && player.car.type === 'policia' ? toggleSiren() : nextRadio(1)));
+  btn('b-view', () => cycleView());
+  btn('b-down', () => (touch.down = true), () => (touch.down = false));
   btn('b-act', () => (touch.act = true), () => (touch.act = false));
   btn('b-map', () => (game.bigMap = !game.bigMap));
   btn('b-pause', () => togglePause());
@@ -159,6 +180,7 @@ function enterExit() {
   if (player.car) {
     const c = player.car;
     if (Math.abs(c.fwd) > 60) { toast('Frena antes de bajarte'); return; }
+    if (airborne(c)) { toast('Aterriza antes de bajarte'); return; }
     const cs = Math.cos(c.a), sn = Math.sin(c.a);
     for (const s of [-1, 1]) {
       const x = c.x + sn * s * (c.t.h / 2 + 12), y = c.y - cs * s * (c.t.h / 2 + 12);
@@ -183,8 +205,10 @@ function enterExit() {
   } else if (c.type === 'policia') crime(2, c.x, c.y);
   c.driver = 'player'; c.ai = null; c.keep = c.keep || false; c.parked = false;
   player.car = c; player.onFoot = false; cam3.look = angDiff(c.a, cam3.yaw); cam3.lookT = 0.3;
-  game.radio = c.type === 'tractor' ? 'Radio Hoya de Huesca' : c.type === 'policia' ? 'Emisora Policial' : pick(RADIOS);
-  game.radioT = 3;
+  if (c.rider) c.rider = null;
+  game.radio = c.type === 'tractor' ? 'Radio Hoya de Huesca' : c.type === 'policia' ? 'Emisora Policial' : c.type === 'heli' ? 'Torre de control · Huesca' : pick(RADIOS);
+  game.radioT = c.t.pedal ? 0 : 3;
+  if (c.type === 'heli') dialog('Nacho', 'Un helicóptero sanitario… W/S para avanzar, A/D girar, Espacio subir y Mayús o C bajar.', 6);
 }
 
 // ---------------- Actualización ----------------
@@ -193,18 +217,28 @@ function updatePlayer(dt) {
   let ix = (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0);
   let iy = (K('KeyS', 'ArrowDown') ? 1 : 0) - (K('KeyW', 'ArrowUp') ? 1 : 0);
   if (touch.active && (touch.jx || touch.jy)) { ix = touch.jx; iy = touch.jy; }
-  const act = K('Space') || touch.act;
+  if (Pad.active && (Pad.lx || Pad.ly)) { ix = Pad.lx; iy = Pad.ly; }
+  const hb = K('Space') || (touch.act && !player.onFoot) || (Pad.active && Pad.b[0]);
   if (player.car) {
     const c = player.car;
     let thr = -iy, steer = ix;
+    if (Pad.active && (Pad.r2 > 0.05 || Pad.l2 > 0.05)) thr = Pad.r2 - Pad.l2;
     if (Math.abs(thr) < 0.25) thr = 0; else thr = Math.sign(thr) * Math.min(1, Math.abs(thr) * 1.3);
-    carPhysics(c, thr, clamp(steer * 1.2, -1, 1), act, dt);
+    if (c.t.air) {
+      const lift = (K('Space') || touch.up || (Pad.active && Pad.b[0]) ? 1 : 0) - (K('ShiftLeft', 'ShiftRight', 'KeyC') || touch.down || (Pad.active && Pad.b[2]) ? 1 : 0);
+      heliPhysics(c, thr, clamp(steer, -1, 1), lift, dt);
+    } else carPhysics(c, thr, clamp(steer * 1.2, -1, 1), hb, dt);
     player.x = c.x; player.y = c.y; player.vx = c.vx; player.vy = c.vy;
     if (c.burn && Math.random() < dt * 0.6) toast('¡El coche está ardiendo! Bájate');
   } else {
     // A/D giran, W/S andan hacia delante o atrás; el ratón también gira
-    const run = K('ShiftLeft', 'ShiftRight') || (touch.active && -iy > 0.9);
-    const strafe = K('KeyQ') ? -1 : K('KeyZ') ? 1 : 0;
+    const run = K('ShiftLeft', 'ShiftRight') || (touch.active && -iy > 0.9) || (Pad.active && Pad.b[0]);
+    const aim = mouse.right || (Pad.active && Pad.l2 > 0.5);
+    // apuntando, A/D se mueven de lado y la cámara gira con el ratón
+    const strafe = (K('KeyZ') ? -1 : K('KeyX') ? 1 : 0) + (aim && !touch.active ? ix : 0);
+    if (aim && !touch.active) ix = 0;
+    if (Pad.active && padHit(2) && player.z <= 0.01) player.vz = 4.6;
+    player.vz -= 9.8 * dt; player.z = Math.max(0, player.z + player.vz * dt); if (player.z <= 0) player.vz = 0;
     player.a += ix * (touch.active ? 2.4 : 2.8) * dt;
     const fw = clamp(-iy, -1, 1), sp = fw > 0 ? (run ? 58 : 30) : 22;
     const cs = Math.cos(player.a), sn = Math.sin(player.a);
@@ -212,17 +246,12 @@ function updatePlayer(dt) {
     player.x += player.vx * dt; player.y += player.vy * dt;
     player.anim += dt;
     const r = circleVsWorld(player.x, player.y, 4); if (r) { player.x += r.dx; player.y += r.dy; }
-    player.fireCd -= dt; player.aimT -= dt;
-    let shoot = act || mouse.down, aim = player.a;
-    if (shoot && player.fireCd <= 0) {
-      player.fireCd = 0.28; player.aimT = 0.4;
-      fireBullet(player.x, player.y, aim + rr(-0.015, 0.015), 'player');
-      crime(1, player.x, player.y, copNear(player.x, player.y, 500));
-    }
+    const shoot = touch.act || mouse.down || K('ControlLeft', 'ControlRight') || (Pad.active && Pad.r2 > 0.5);
+    updateWeapons(dt, shoot, aim, K('KeyG') || (Pad.active && padHit(1)));
     // Atropellos al jugador
     for (const c of cars) {
       if (c.dead || Math.abs(c.fwd) < 90) continue;
-      if (pointInCar(c, player.x, player.y, 6)) {
+      if (player.z < 0.8 && !airborne(c) && pointInCar(c, player.x, player.y, 6)) {
         player.hp -= Math.abs(c.fwd) * 0.05; flash(0.4);
         const a = Math.atan2(player.y - c.y, player.x - c.x); player.x += Math.cos(a) * 14; player.y += Math.sin(a) * 14;
         Sfx.thump();
@@ -239,27 +268,14 @@ function updatePlayer(dt) {
     if (dist(p.x, p.y, player.x, player.y) < 26) {
       if (p.type === 'money') { player.money += p.v; toast('+' + fmtMoney(p.v)); }
       else if (p.type === 'health') { if (player.hp >= 100) continue; player.hp = 100; toast('Salud recuperada'); }
+      else if (p.type === 'weapon') { giveWeapon(p.w, p.v); toast('Recogido: ' + WEAPONS.find((w) => w.id === p.w).name + (p.v ? ' (+' + p.v + ')' : '')); }
+      else if (p.type === 'ammo') { if (!player.onFoot) continue; giveWeapon(p.w, p.v); toast('+' + p.v + ' balas de pistola'); }
       Sfx.pickup();
       if (p.respawn) { p.wait = p.respawn; } else pickups.splice(i, 1);
     }
   }
   for (const p of pickups) if (p.wait > 0) p.wait -= dt;
-  // Taller Pinta y Pinta
-  const c = player.car;
-  if (c && inZone(c, ZONES[0]) && Math.abs(c.fwd) < 160) {
-    if (!game.inTaller && (player.wanted > 0 || c.hp < c.t.hp)) {
-      const free = mission && mission.def.id === 'concejal';
-      if (player.money >= 100 || free) {
-        if (!free) player.money -= 100;
-        player.wanted = 0; player.heat = 0; c.hp = c.t.hp; c.burn = 0;
-        if (!free) c.col = pick(CAR_TYPES.compacto.cols);
-        for (const o of cars) if (o.ai) o.ai.chase = false;
-        toast(free ? 'Pinta y Pinta: el dorado queda irreconocible' : 'Pinta y Pinta: ¡como nuevo! (−100 €)');
-        Sfx.pickup();
-      } else toast('Pinta y Pinta cuesta 100 €');
-    }
-    game.inTaller = true;
-  } else game.inTaller = false;
+  serviceZones(dt);
 }
 
 function updateWanted(dt) {
@@ -313,8 +329,13 @@ function updateWorld(dt) {
     if (chasing < want && copSpawnT < 0) { copSpawnT = 2.5; spawnTrafficCar(cam, true); }
   }
   // Coches
+  updateHeli(dt);
+  // con la sirena puesta, el tráfico de alrededor se aparta y frena
+  const pc = player.car;
+  if (pc && pc.siren) for (const c of cars) if (c.driver === 'npc' && c.ai && dist(c.x, c.y, pc.x, pc.y) < 260) c.yieldT = 1.2;
   for (const c of cars) {
     c.copCd -= dt;
+    if (c.t.air) { if (c.driver !== 'player') heliPhysics(c, 0, 0, c.dead ? -1 : 0, dt); carWorld(c); if (c.dead && R() < dt * 3) puff(c.x, c.y, '#444', 1.5, 10); if (c.burn) { c.burn -= dt; if (c.burn <= 0) explodeCar(c); } continue; }
     if (c.dead) { carPhysics(c, 0, 0, true, dt); carWorld(c); if (R() < dt * 3) puff(c.x, c.y, '#444', 1.5, 10); continue; }
     if (c.driver === 'player') { }
     else if (c.ai) aiDrive(c, dt);
@@ -329,7 +350,7 @@ function updateWorld(dt) {
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) carCar(cars[i], cars[j]);
   // Atropellos de peatones
   for (const c of cars) {
-    if (c.dead || Math.abs(c.fwd) < 70) continue;
+    if (c.dead || Math.abs(c.fwd) < 70 || airborne(c)) continue;
     for (const p of peds) {
       if (p.state === 'down' || Math.abs(p.x - c.x) > 60 || Math.abs(p.y - c.y) > 60) continue;
       if (pointInCar(c, p.x, p.y, 5)) {
@@ -342,13 +363,15 @@ function updateWorld(dt) {
   if (player.car && player.car.dead) { player.car.driver = null; player.car = null; player.onFoot = true; }
   for (const p of peds) updatePed(p, dt);
   updateBullets(dt);
+  updateBombs(dt);
   updateParts(dt);
   for (let i = cars.length - 1; i >= 0; i--) if (cars[i].remove) cars.splice(i, 1);
   for (let i = peds.length - 1; i >= 0; i--) if (peds[i].remove) peds.splice(i, 1);
   // Barrio y calle
   const d = districtAt(P.x, P.y);
   if (d !== game.district) { game.district = d; game.districtT = 3.5; }
-  game.districtT -= dt; game.radioT -= dt; game.hintCd = Math.max(0, game.hintCd - dt);
+  if (touch.shown) { const air = !!(player.car && player.car.t.air); const bd = document.getElementById('b-down'); if (bd.hidden === air) bd.hidden = !air; }
+  game.districtT -= dt; game.radioT -= dt; game.weaponT = (game.weaponT || 0) - dt; game.hintCd = Math.max(0, game.hintCd - dt);
   for (const m of game.msgs) m.life -= dt;
   game.msgs = game.msgs.filter((m) => m.life > 0);
   if (game.banner) { game.banner.life -= dt; if (game.banner.life <= 0) game.banner = null; }
@@ -439,7 +462,7 @@ function blips() {
   if (!mission) { const d = MISSIONS[story.next]; if (d) out.push({ x: d.at.x, y: d.at.y, c: '#ffcf2e', big: true }); }
   else for (const t of mission.targets) if (!t.done) out.push({ x: t.x, y: t.y, c: t.herb ? '#5fd46a' : '#ffcf2e', big: true });
   if (player.wanted > 0) for (const c of cars) if (c.driver === 'cop' && c.ai && c.ai.chase) out.push({ x: c.x, y: c.y, c: Math.floor(game.time * 6) % 2 ? '#3a7bff' : '#ff3030' });
-  out.push({ x: ZONES[0].x, y: ZONES[0].y, c: '#ff5aa0', icon: 'P' });
+  for (const z of ZONES) if (z.kind) out.push({ x: z.x, y: z.y, c: z.kind === 'taller' ? '#ff5aa0' : z.kind === 'casa' ? '#2f7ad0' : '#3d4248', icon: z.kind === 'taller' ? 'T' : z.kind === 'casa' ? 'C' : 'H' });
   out.push({ x: PLACES.hospital.x, y: PLACES.hospital.y, c: '#2c8a4b', icon: 'H' });
   return out;
 }
@@ -464,6 +487,14 @@ function drawHUD() {
     bar(W - pad - bw, by + 14, bw, 6, player.car.hp / player.car.t.hp, '#f0b429');
     c.font = (small ? 16 : 20) + 'px Bungee, Archivo, sans-serif'; c.textAlign = 'right';
     outlineText(Math.round(Math.abs(player.car.fwd) * M * 3.6) + ' km/h', W - pad, by + 26, '#fdf6e3');
+    if (player.car.t.air) outlineText(Math.round(player.car.h3 - groundPx(player.car.x, player.car.y)) + ' m', W - pad, by + 50, '#9fd4ff');
+    if (player.car.siren) { c.font = '600 13px Archivo, sans-serif'; outlineText('SIRENA', W - pad, by + 50, Math.floor(game.time * 4) % 2 ? '#ff4040' : '#4a8cff'); }
+  } else drawWeaponHUD(W - pad, by + 18, small);
+  if (player.onFoot && !player.dead) {
+    const s = nearestShop();
+    if (s) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 ' + (small ? 14 : 16) + 'px Archivo, sans-serif';
+      const [item, price] = SHOP_MENU[s.cat];
+      outlineText((touch.shown ? 'Subir/Bajar' : 'F') + ' · ' + s.name + ': ' + item + ' (' + price + ' €)', W / 2, H * (small ? 0.55 : 0.7), '#ffcf2e'); }
   }
   // Objetivo (arriba a la izquierda)
   c.textAlign = 'left';
@@ -561,6 +592,14 @@ function drawHUD() {
   if (player.dead || player.busted) { c.fillStyle = 'rgba(0,0,0,' + clamp((3.2 - player.respawnT) / 3, 0, 0.6) + ')'; c.fillRect(0, 0, W, H); }
 }
 
+function drawWeaponHUD(x, y, small) {
+  const c = ctx, w = weapon(), bw = small ? 110 : 150, bh = small ? 34 : 40;
+  c.fillStyle = game.weaponT > 0 ? 'rgba(255,207,46,.25)' : 'rgba(0,0,0,.45)'; rrect(c, x - bw, y, bw, bh, 8); c.fill();
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = (small ? 12 : 14) + 'px Bungee, Archivo, sans-serif';
+  outlineText(w.name, x - bw + 10, y + bh / 2, '#fdf6e3');
+  if (!w.melee) { c.textAlign = 'right'; outlineText(String(arsenal.ammo[w.id]), x - 10, y + bh / 2, arsenal.ammo[w.id] > 0 ? '#ffcf2e' : '#ff6b6b'); }
+}
+
 function drawBigMap() {
   const c = ctx, s = Math.min((W - 30) / WORLD_W, (H - 30) / WORLD_H), ox = (W - WORLD_W * s) / 2, oy = (H - WORLD_H * s) / 2;
   c.fillStyle = 'rgba(10,10,14,.85)'; c.fillRect(0, 0, W, H);
@@ -603,6 +642,7 @@ function wrap(text, maxw) {
 function seedWorld() {
   for (let i = 0; i < 30; i++) { const p = randomTile([WALK, PLAZA]); pickups.push({ type: 'money', x: p.x, y: p.y, v: pick([20, 50, 50, 100]), respawn: 90 }); }
   for (const k of ['hospital', 'navarra', 'servet', 'alcoraz', 'comisaria']) { const q = PLACES[k]; pickups.push({ type: 'health', ...nearOpen(q.x + 40, q.y + 40, [WALK, PLAZA, PARK]), respawn: 60 }); }
+  seedArsenal();
   player.x = PLACES.estacion.x; player.y = PLACES.estacion.y;
   const cp = nearOpen(player.x + 70, player.y + 20, [PLAZA, PARKING, ROAD, GROUND]);
   const c = makeCar('compacto', cp.x, cp.y, 0, '#d23b3b'); c.keep = true;
@@ -638,6 +678,7 @@ let last = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (game.state === 'menu') {
+    pollPad(); padActions(dt);
     game.time += dt; game.clock = (game.clock + dt * 2) % 1440; game.hour = game.clock / 60;
     // Paseo de cámara por el Casco Antiguo
     spawnT -= dt;
@@ -647,14 +688,17 @@ function frame(now) {
     for (const p of peds) updatePed(p, dt);
     render(dt);
   } else if (!game.paused) {
+    pollPad(); padActions(dt);
+    if (game.paused) { requestAnimationFrame(frame); return; }
     updatePlayer(dt);
     updateWorld(dt);
     updateWanted(dt);
     updateMissions(dt);
-    const sirenOn = player.wanted > 0 && copNear(player.x, player.y, 700) ? 1 : 0;
-    Sfx.update(!!player.car, player.car ? player.car.fwd : 0, sirenOn, game.time);
+    const sirenOn = (player.wanted > 0 && copNear(player.x, player.y, 700)) || (player.car && player.car.siren) ? 1 : 0;
+    Sfx.update(!!player.car && !player.car.t.pedal, player.car ? (player.car.t.air ? 200 + player.car.rotor * 200 : player.car.fwd) : 0, sirenOn, game.time);
     render(dt);
   } else {
+    pollPad(); padActions(dt);
     Sfx.update(false, 0, 0, game.time);
   }
   requestAnimationFrame(frame);
@@ -664,12 +708,14 @@ function boot(data) {
   resize();
   genMap();
   setupPlaces();
+  setupServices();
   buildMini();
   init3d();
   load(data);
   seedWorld();
   setupTouch();
   document.getElementById('play').addEventListener('click', startGame);
+  setupMenu();
   document.getElementById('resume').addEventListener('click', togglePause);
   const prog = document.getElementById('progress');
   if (story.next > 0) prog.textContent = story.next >= MISSIONS.length ? 'Historia completada · ' + fmtMoney(player.money) : 'Partida guardada: misión ' + (story.next + 1) + ' de ' + MISSIONS.length + ' · ' + fmtMoney(player.money);
