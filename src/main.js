@@ -283,6 +283,8 @@ function updateWanted(dt) {
 }
 
 let spawnT = 0, fieldT = 0, copSpawnT = 0;
+// Población: tráfico, coches aparcados y peatones alrededor del jugador (menos en móvil)
+const POP = LOWQ ? { traffic: 34, parked: 34, peds: 75 } : { traffic: 52, parked: 48, peds: 120 };
 function updateWorld(dt) {
   game.time += dt;
   game.clock = (game.clock + dt * 2) % 1440; // un minuto de juego cada medio segundo
@@ -292,9 +294,9 @@ function updateWorld(dt) {
   if (spawnT < 0) {
     spawnT = 0.25;
     const traffic = cars.filter((c) => c.driver === 'npc' || (c.driver === 'cop' && !c.ai?.chase)).length;
-    if (traffic < 24) spawnTrafficCar(cam, false);
-    if (cars.filter((c) => c.parked).length < 26) spawnParkedCar(cam, false);
-    if (peds.filter((p) => !p.cop).length < 46) spawnPed(cam);
+    if (traffic < POP.traffic) spawnTrafficCar(cam, false);
+    if (cars.filter((c) => c.parked).length < POP.parked) spawnParkedCar(cam, false);
+    for (let k = 0; k < 2; k++) if (peds.filter((p) => !p.cop).length < POP.peds) spawnPed(cam);
     for (const c of cars) if (!c.keep && c !== player.car && dist(c.x, c.y, cam.x, cam.y) > 1800) c.remove = true;
     for (const p of peds) if (dist(p.x, p.y, cam.x, cam.y) > 1500) p.remove = true;
     for (const c of cars) if (c.ai && c.stuckN > 4 && !onScreen(c.x, c.y, 50)) c.remove = true;
@@ -605,9 +607,9 @@ function seedWorld() {
   const cp = nearOpen(player.x + 70, player.y + 20, [PLAZA, PARKING, ROAD, GROUND]);
   const c = makeCar('compacto', cp.x, cp.y, 0, '#d23b3b'); c.keep = true;
   cam.x = player.x; cam.y = player.y;
-  for (let i = 0; i < 30; i++) spawnTrafficCar({ x: cam.x + rr(-300, 300), y: cam.y + rr(-300, 300) }, false);
-  for (let i = 0; i < 26; i++) spawnParkedCar(cam, true);
-  for (let i = 0; i < 40; i++) spawnPed({ x: cam.x, y: cam.y });
+  for (let i = 0; i < POP.traffic + 6; i++) spawnTrafficCar({ x: cam.x + rr(-300, 300), y: cam.y + rr(-300, 300) }, false);
+  for (let i = 0; i < POP.parked; i++) spawnParkedCar(cam, true);
+  for (let i = 0; i < POP.peds; i++) spawnPed({ x: cam.x, y: cam.y });
   // Unos peatones ya a la vista en la Estación
   for (let i = 0; i < 8; i++) { const q = nearOpen(player.x + rr(-150, 150), player.y + rr(-100, 100), [WALK, PLAZA]); makePed(q.x, q.y, false); }
 }

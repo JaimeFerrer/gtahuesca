@@ -138,10 +138,12 @@ function init3d() {
   buildSky();
   buildGroundBase();
   buildBuildings();
+  buildFences();
   buildTrees();
   buildLamps();
   buildZones();
   buildFx();
+  bizInit();
   initPost();
   resize3d();
 }
@@ -695,6 +697,143 @@ function buildLandmarks() {
   scene.add(m);
 }
 
+// ---------------- Vallas, muros, muralla y setos ----------------
+// Siguen el relieve: cada tramo se parte en trozos de 4 m apoyados en el suelo
+function buildFences() {
+  const BL = 512 * PXM, NBX = Math.ceil(WORLD_W / BL), blocks = new Map();
+  const nb = () => ({ p: [], n: [], u: [], c: [] });
+  const blk = (k) => { let b = blocks.get(k); if (!b) { b = { mesh: nb(), solid: nb() }; blocks.set(k, b); } return b; };
+  const vtx = (B, q, n, col) => { B.p.push(q[0], q[1], q[2]); B.n.push(n[0], n[1], n[2]); B.u.push(q[3], q[4]); B.c.push(col.r, col.g, col.b); };
+  const quad = (B, a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) vtx(B, q, n, col); };
+  // caja orientada a lo largo de un tramo (de x0,z0 a x1,z1), de y0 a y1 en cada extremo
+  const slab = (B, x0, z0, x1, z1, ya0, ya1, yb0, yb1, th, col, top, ends) => {
+    const L = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = uz, nz = -ux, h = th / 2;
+    const P = (x, y, z, s, u, v) => [x + nx * h * s, y, z + nz * h * s, u, v];
+    for (const sd of [1, -1]) {
+      const n = [nx * sd, 0, nz * sd];
+      quad(B, P(x0, ya0, z0, sd, 0, ya0 / 3), P(x1, yb0, z1, sd, L / 3, yb0 / 3), P(x1, yb1, z1, sd, L / 3, yb1 / 3), P(x0, ya1, z0, sd, 0, ya1 / 3), n, col);
+    }
+    if (top) quad(B, P(x0, ya1, z0, -1, 0, 0), P(x1, yb1, z1, -1, L / 3, 0), P(x1, yb1, z1, 1, L / 3, th / 3), P(x0, ya1, z0, 1, 0, th / 3), [0, 1, 0], top);
+    if (ends) for (const [x, z, y0, y1, s] of [[x0, z0, ya0, ya1, -1], [x1, z1, yb0, yb1, 1]]) quad(B, [x + nx * h, y0, z + nz * h, 0, 0], [x - nx * h, y0, z - nz * h, th / 3, 0], [x - nx * h, y1, z - nz * h, th / 3, 1], [x + nx * h, y1, z + nz * h, 0, 1], [ux * s, 0, uz * s], col);
+  };
+  const cP = new THREE.Color('#4e5852'), cTop = new THREE.Color(), cw = new THREE.Color(), cTmp = new THREE.Color();
+  const WALLC = ['#c9bfae', '#b7ab98', '#d2c4a8', '#a99d8b', '#c2b39a'];
+  fences.forEach((f, fi) => {
+    const pts = [];
+    for (let i = 0; i < f.pts.length; i += 2) pts.push([f.pts[i] * M, f.pts[i + 1] * M]);
+    const t = f.type, mesh = t === 0 || t === 4;
+    const H = t === 4 ? 2.4 : t === 0 ? 1.9 : t === 1 ? 2.1 : t === 2 ? 7.5 : 1.5, TH = t === 1 ? 0.3 : t === 2 ? 1.9 : t === 3 ? 1.0 : 0.06;
+    if (t === 1) cw.set(WALLC[(hash2(fi, 3) * WALLC.length) | 0]); else if (t === 2) cw.set('#b59c74'); else if (t === 3) cw.set('#3a6627');
+    cTop.copy(cw).multiplyScalar(t === 3 ? 1.15 : 0.9);
+    let run = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 4));
+      for (let k = 0; k < n; k++) {
+        const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
+        const g0 = groundM(x0, z0), g1 = groundM(x1, z1), l = L / n;
+        const B = blk(Math.floor(z0 * PXM / BL) * NBX + Math.floor(x0 * PXM / BL));
+        if (mesh) {
+          // malla metálica de doble cara, con tubo superior y postes cada ~3 m
+          const nx = (z1 - z0) / l, nz = -(x1 - x0) / l;
+          quad(B.mesh, [x0, g0 - 0.1, z0, run, 0], [x1, g1 - 0.1, z1, run + l, 0], [x1, g1 + H, z1, run + l, H], [x0, g0 + H, z0, run, H], [nx, 0, nz], cP);
+          slab(B.solid, x0, z0, x1, z1, g0 + H - 0.05, g0 + H + 0.03, g1 + H - 0.05, g1 + H + 0.03, 0.05, cP, cP, false);
+          if (!LOWQ && (k % 1 === 0)) slab(B.solid, x0 - (x1 - x0) / l * 0.04, z0 - (z1 - z0) / l * 0.04, x0 + (x1 - x0) / l * 0.04, z0 + (z1 - z0) / l * 0.04, g0 - 0.2, g0 + H + 0.05, g0 - 0.2, g0 + H + 0.05, 0.08, cP, null, true);
+        } else {
+          CL.copy(cw).multiplyScalar(0.92 + hash2(fi + i, k) * 0.12);
+          slab(B.solid, x0, z0, x1, z1, g0 - 0.4, g0 + H, g1 - 0.4, g1 + H, TH, CL, cTop, k === 0 && i === 0 || (k === n - 1 && i === pts.length - 2));
+          if (t === 2) {
+            // almenas de la muralla
+            for (let m = 0.3; m < l - 0.9; m += 2.4) {
+              const ta = m / l, tb = (m + 1.2) / l, xa = x0 + (x1 - x0) * ta, za = z0 + (z1 - z0) * ta, xb = x0 + (x1 - x0) * tb, zb = z0 + (z1 - z0) * tb;
+              const ya = g0 + (g1 - g0) * ta + H, yb = g0 + (g1 - g0) * tb + H;
+              slab(B.solid, xa, za, xb, zb, ya, ya + 1.1, yb, yb + 1.1, 0.8, CL, cTop, true);
+            }
+          }
+          if (t === 1) slab(B.solid, x0, z0, x1, z1, g0 + H, g0 + H + 0.08, g1 + H, g1 + H + 0.08, TH + 0.08, cTmp.set('#d8d0c2'), cTmp, false);
+        }
+        run += l;
+      }
+    }
+  });
+  const meshTex = canvasTex(64, 64, (g) => {
+    g.clearRect(0, 0, 64, 64); g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+    for (let o = -64; o < 128; o += 16) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o + 64, 64); g.stroke(); g.beginPath(); g.moveTo(o + 64, 0); g.lineTo(o, 64); g.stroke(); }
+  });
+  meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping; meshTex.repeat.set(1 / 0.6, 1 / 0.6);
+  const meshMat = new THREE.MeshStandardMaterial({ map: meshTex, color: '#9aa39c', vertexColors: false, alphaTest: 0.35, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 });
+  const solidMat = roofFlatMat.clone(); solidMat.side = THREE.DoubleSide; solidMat.color.setRGB(1.75, 1.75, 1.75);
+  for (const [k, B] of blocks) {
+    const c = [(k % NBX + 0.5) * 512, (Math.floor(k / NBX) + 0.5) * 512];
+    for (const [buf, mat, sh] of [[B.mesh, meshMat, false], [B.solid, solidMat, true]]) {
+      if (!buf.p.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(buf.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.n, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.u, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(buf.c, 3));
+      const m = new THREE.Mesh(g, mat); m.castShadow = sh; m.receiveShadow = true; m.userData.c = c;
+      scene.add(m); bldBlocks.push(m);
+    }
+  }
+}
+
+// ---------------- Rótulos de los negocios reales ----------------
+// Se crean al acercarse (cada uno con su textura) y se liberan al alejarse
+const BIZ_COL = { Bar: '#7a2e1f', Cafetería: '#5b3a24', Restaurante: '#2f3d2a', 'Comida rápida': '#c4302b', Heladería: '#e66a9a', Panadería: '#b5782b', Pastelería: '#b0587a',
+  Farmacia: '#1f8a4c', Banco: '#1f4d8a', Moda: '#1d1d1f', Zapatería: '#3b2b4f', Peluquería: '#6b3a6b', Estética: '#b5718f', Supermercado: '#d0452f', Alimentación: '#2f7a3a',
+  Frutería: '#4e8a2a', Carnicería: '#8a1f1f', Estanco: '#7a5b1f', Joyería: '#2b2b2b', Óptica: '#2a5d7a', Hotel: '#1f2f4f', Oficina: '#4a5560', Taller: '#4a4a4a', Concesionario: '#2a3a5a' };
+const bizGrid = new Map(), bizObjs = new Map();
+let bizT = 0;
+function bizInit() {
+  business.forEach((b, i) => { const k = Math.floor(b.x / 800) + ',' + Math.floor(b.y / 800); if (!bizGrid.has(k)) bizGrid.set(k, []); bizGrid.get(k).push(i); });
+}
+function bizSign(b) {
+  const w = b.w, pxw = Math.min(1024, Math.round(w * 110)), col = BIZ_COL[b.cat] || '#34404a';
+  const tex = canvasTex(pxw, 96, (g, W2, H2) => {
+    g.fillStyle = col; g.fillRect(0, 0, W2, H2);
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, W2, 4); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, H2 - 5, W2, 5);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = 52; g.font = '800 ' + fs + 'px Archivo, sans-serif';
+    while (g.measureText(b.name).width > W2 - 20 && fs > 18) { fs -= 2; g.font = '800 ' + fs + 'px Archivo, sans-serif'; }
+    g.fillText(b.name, W2 / 2, 42);
+    g.font = '600 20px Archivo, sans-serif'; g.fillStyle = 'rgba(255,255,255,.78)'; g.fillText(b.cat.toUpperCase(), W2 / 2, 78);
+  });
+  tex.anisotropy = maxAniso;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.55 });
+  const grp = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w, 0.78, 0.1), [bizEdgeMat, bizEdgeMat, bizEdgeMat, bizEdgeMat, mat, bizEdgeMat]);
+  board.castShadow = true; grp.add(board);
+  if (b.cat === 'Farmacia') {
+    // cruz verde luminosa en bandera, perpendicular a la fachada
+    const cross = new THREE.Group();
+    const cm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#2bff6a').multiplyScalar(2.2) });
+    cross.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 0.24), cm), new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.7), cm));
+    cross.position.set(w / 2 + 0.2, 0.75, 0.55);
+    grp.add(cross);
+  }
+  const gx = b.x * M, gz = b.y * M, cs = Math.cos(b.a), sn = Math.sin(b.a);
+  grp.position.set(gx + cs * 0.1, groundPx(b.x, b.y) + SHOP_H - 0.6, gz + sn * 0.1);
+  grp.rotation.y = Math.PI / 2 - b.a;
+  scene.add(grp);
+  return { grp, mat, tex };
+}
+const bizEdgeMat = new THREE.MeshStandardMaterial({ color: '#2a2c2e', roughness: 0.6, metalness: 0.3 });
+function updateBiz(dt) {
+  bizT -= dt;
+  if (bizT > 0) return;
+  bizT = 0.4;
+  const cx = camera3.position.x * PXM, cz = camera3.position.z * PXM, R2 = (LOWQ ? 70 : 110) * PXM;
+  const want = new Set();
+  const k0 = Math.floor(cx / 800), k1 = Math.floor(cz / 800);
+  for (let j = k1 - 2; j <= k1 + 2; j++) for (let i = k0 - 2; i <= k0 + 2; i++) for (const bi of bizGrid.get(i + ',' + j) || []) {
+    const b = business[bi]; if (Math.abs(b.x - cx) < R2 && Math.abs(b.y - cz) < R2 && dist(b.x, b.y, cx, cz) < R2) want.add(bi);
+  }
+  for (const [bi, o] of bizObjs) if (!want.has(bi)) { scene.remove(o.grp); o.tex.dispose(); o.mat.dispose(); o.grp.traverse((m) => m.geometry && m.geometry.dispose()); bizObjs.delete(bi); }
+  let made = 0;
+  for (const bi of want) { if (bizObjs.has(bi)) continue; if (made++ > 12) break; bizObjs.set(bi, bizSign(business[bi])); }
+  for (const o of bizObjs.values()) o.mat.emissiveIntensity = env3.night * 0.9;
+}
+
 // ---------------- Árboles, farolas y semáforos ----------------
 const treeGroups = [];
 function buildTrees() {
@@ -1081,10 +1220,12 @@ function syncPeds() {
   const seen = new Set();
   const P = player.car || player;
   for (const p of peds) {
-    if (Math.abs(p.x - P.x) > 1600 || Math.abs(p.y - P.y) > 1600) continue;
+    if (Math.abs(p.x - P.x) > 1200 || Math.abs(p.y - P.y) > 1200) continue;
     let o = pedObjs.get(p.id);
     if (!o) { o = makePedObj(p, false); pedObjs.set(p.id, o); }
     seen.add(p.id);
+    const near = Math.abs(p.x - P.x) < 360 && Math.abs(p.y - P.y) < 360;
+    if (o.near !== near) { o.near = near; o.root.traverse((m) => { if (m.isMesh) m.castShadow = near; }); }
     const sp = Math.hypot(p.vx, p.vy);
     placePed(o, p, sp > 3, sp > 35, false);
   }
@@ -1222,10 +1363,11 @@ function render3d(dt) {
   sun.position.set(sx + ld.x * 200, sg + ld.y * 200, sz + ld.z * 200);
   wallMat.emissiveIntensity = nt * 1.6;
   shopMat.emissiveIntensity = nt * 0.75;
-  poolMat.opacity = nt * 0.32;
+  poolMat.opacity = nt * 0.16;
   beamMat.opacity = nt * 0.5;
   lampHeads.material.color.set(nt > 0.1 ? '#ffe0a0' : '#d8d6cc'); if (nt > 0.1) lampHeads.material.color.multiplyScalar(4);
   updateTrafficLights();
+  updateBiz(dt);
   if (player.car && !player.car.dead && nt > 0.02) {
     const c = player.car, cs = Math.cos(c.a), sn = Math.sin(c.a), L = c.t.w * M / 2;
     headSpot.intensity = 1.6 * nt;

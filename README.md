@@ -48,6 +48,10 @@ La luz sigue la hora del juego: sol con sombras, atardecer anaranjado, noche con
 - **Medidas reales**: un utilitario mide 4,1 × 1,8 m, una berlina 4,75 × 1,85 m, una furgoneta 5,1 × 2 m y el autobús urbano 12 × 2,55 m. Los coches giran con su radio de giro real (5–6 m; el autobús, 10,5 m) y la cámara se aleja según el tamaño del vehículo. Las personas miden alrededor de 1,80 m y los peatones andan a 4,5–6 km/h.
 - **Edificios**: plantas de unos 3,15 m y bajos comerciales de 4,2 m con escaparates, portales, cocheras y bares iluminados de noche; ventanas con jambas, alféizares, persianas, contraventanas y balcones de forja en relieve (mapas de normales y de rugosidad); cornisas salientes, tejados a cuatro aguas con alero de 45 cm y pretiles en las azoteas.
 - **Calles**: coches aparcados a lo largo de las aceras, semáforos que cambian en los cruces principales, asfalto y tierra con textura de detalle.
+- **Relieve real**: el terreno sale del modelo de elevación SRTM (teselas Terrarium de AWS Open Data) con una malla de 10 m. El Casco Antiguo está en su cerro (la Catedral a unos 493 m), el Coso a unos 481 m y la zona de la Estación y El Alcoraz más abajo, a 460–468 m. Los edificios se escalonan en las laderas y los coches notan la pendiente: cuesta abajo aceleran solos.
+- **Negocios reales**: más de 1.000 bares, restaurantes, tiendas, bancos, farmacias y oficinas de OpenStreetMap tienen su rótulo con su nombre real en la fachada donde están (las farmacias, con su cruz verde).
+- **Zonas valladas**: las vallas, muros y setos de OpenStreetMap y los tramos de la muralla son obstáculos sólidos. Las vías del tren y el recinto de la Estación están vallados y no se pueden pisar (solo se cruzan por los pasos de calle), y las pistas y campos deportivos (como los de la universidad junto a la muralla) tienen su valla.
+- **Más vida**: unos 50 coches circulando, otros 50 aparcados y 120 peatones alrededor del jugador (menos en móvil).
 - **Gráficos**: posproceso HDR con resplandor (bloom), tonemapping ACES, gradación de color y viñeta; reflejos del cielo en la pintura metalizada de los coches; nubes que se mueven; sombras de 4096 px. En móvil se usa una calidad reducida sin posproceso.
 
 ### Regenerar el mapa
@@ -55,7 +59,10 @@ La luz sigue la hora del juego: sol con sombras, atardecer anaranjado, noche con
 ```bash
 python3 tools/osm/download.py
 python3 tools/osm/build.py
+python3 tools/osm/terrain.py
 ```
+
+`terrain.py` baja las alturas del terreno y genera `src/huesca-terrain.js`.
 
 `download.py` baja los datos de la API de OpenStreetMap a `tools/osm/raw/` (no se sube al repositorio) y `build.py` genera `src/huesca-data.js` (necesita Pillow).
 

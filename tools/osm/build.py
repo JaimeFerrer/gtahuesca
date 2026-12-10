@@ -31,7 +31,7 @@ Q = 2                      # cuantización de coordenadas: 0,5 m
 CENTER = None
 
 # Tipos de casilla (deben coincidir con src/map.js)
-GRASS, ROAD, WALK, BLD, WATER, PARK, PLAZA, PITCH, GROUND, FIELD, PARKING, TRACK = range(12)
+GRASS, ROAD, WALK, BLD, WATER, PARK, PLAZA, PITCH, GROUND, FIELD, PARKING, TRACK, FENCE, RAIL = range(14)
 
 
 def proj(lat, lon):
@@ -174,6 +174,31 @@ def bld_kind(t):
 
 
 roads, areas, blds, wlines, rails, pois = [], [], [], [], [], []
+# Barreras: 0 valla, 1 muro, 2 muralla, 3 seto, 4 valla metálica (vías y pistas deportivas)
+FENCE_T = {'fence': 0, 'wall': 1, 'city_wall': 2, 'hedge': 3}
+fences, rail_all, rail_areas, pitch_rings, gates, bizraw, bld_rings = [], [], [], [], [], [], []
+# Negocios: categoría -> rótulo
+BIZ = {'bar': 'Bar', 'pub': 'Bar', 'cafe': 'Cafetería', 'restaurant': 'Restaurante', 'fast_food': 'Comida rápida', 'ice_cream': 'Heladería',
+       'bakery': 'Panadería', 'pastry': 'Pastelería', 'confectionery': 'Pastelería', 'pharmacy': 'Farmacia', 'bank': 'Banco', 'clothes': 'Moda', 'shoes': 'Zapatería',
+       'hairdresser': 'Peluquería', 'beauty': 'Estética', 'supermarket': 'Supermercado', 'convenience': 'Alimentación', 'greengrocer': 'Frutería',
+       'butcher': 'Carnicería', 'tobacco': 'Estanco', 'jewelry': 'Joyería', 'optician': 'Óptica', 'electronics': 'Electrónica', 'mobile_phone': 'Telefonía',
+       'furniture': 'Muebles', 'car_repair': 'Taller', 'car': 'Concesionario', 'books': 'Librería', 'stationery': 'Papelería', 'florist': 'Floristería',
+       'hardware': 'Ferretería', 'sports': 'Deportes', 'toys': 'Juguetería', 'gift': 'Regalos', 'travel_agency': 'Viajes', 'estate_agent': 'Inmobiliaria',
+       'hotel': 'Hotel', 'office': 'Oficina', 'kiosk': 'Quiosco', 'wine': 'Vinos', 'deli': 'Ultramarinos', 'pet': 'Mascotas', 'dry_cleaning': 'Tintorería',
+       'laundry': 'Lavandería', 'bicycle': 'Bicicletas', 'computer': 'Informática', 'music': 'Música', 'cosmetics': 'Perfumería', 'perfumery': 'Perfumería',
+       'variety_store': 'Bazar', 'dentist': 'Dentista', 'clinic': 'Clínica', 'veterinary': 'Veterinario', 'post_office': 'Correos', 'nightclub': 'Discoteca',
+       'cinema': 'Cine', 'fuel': 'Gasolinera', 'department_store': 'Grandes almacenes', 'mall': 'Centro comercial', 'tattoo': 'Tatuajes', 'photo': 'Fotografía'}
+BIZ_AMEN = {'bar', 'pub', 'cafe', 'restaurant', 'fast_food', 'ice_cream', 'pharmacy', 'bank', 'dentist', 'clinic', 'veterinary', 'post_office', 'nightclub', 'cinema', 'fuel'}
+BIZ_CATS = sorted(set(BIZ.values()) | {'Tienda'})
+
+
+def biz_cat(t):
+    if t.get('amenity') in BIZ_AMEN: return BIZ[t['amenity']]
+    if t.get('tourism') in ('hotel', 'hostel', 'guest_house'): return 'Hotel'
+    if 'shop' in t: return BIZ.get(t['shop'], 'Tienda')
+    if 'office' in t: return BIZ.get(t['office'], 'Oficina')
+    if 'craft' in t: return BIZ.get(t['craft'], 'Taller')
+    return None
 names, name_idx = [], {}
 
 
@@ -206,8 +231,12 @@ for wid, (nds, t) in ways.items():
     if 'building' in t and closed:
         if t['building'] in ('roof', 'carport', 'no', 'construction', 'ruins'): continue
         ring = simplify_ring(pts[:-1], 0.35)
-        if len(ring) >= 3: blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring))
+        if len(ring) >= 3: blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring)); bld_rings.append(ring)
+        if t.get('name') and biz_cat(t): bizraw.append((t['name'], biz_cat(t), centroid(pts)))
         add_poi(t, pts); continue
+    bt = 'city_wall' if (t.get('barrier') == 'city_wall' or t.get('historic') == 'city_walls') else t.get('barrier')
+    if bt in FENCE_T: fences.append([FENCE_T[bt], pts]); continue
+    if t.get('name') and biz_cat(t) and closed: bizraw.append((t['name'], biz_cat(t), centroid(pts)))
     hw = t.get('highway')
     if hw and not (closed and t.get('area') == 'yes'):
         cls = 'link' if hw.endswith('_link') else hw
@@ -225,6 +254,10 @@ for wid, (nds, t) in ways.items():
     if t.get('waterway') in ('river', 'stream', 'canal', 'ditch', 'drain'):
         ww = {'river': 9, 'canal': 5, 'stream': 3}.get(t['waterway'], 1.2)
         wlines.append((ww, pts)); continue
+    if t.get('railway') == 'rail': rail_all.append(pts)
+    if t.get('landuse') == 'railway' and closed: rail_areas.append(pts[:-1])
+    if t.get('leisure') == 'pitch' and closed and t.get('sport') not in ('boules', 'petanque') and abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:]))) / 2 > 250:
+        pitch_rings.append(pts[:-1])
     if t.get('railway') == 'rail' and t.get('service') not in ('yard',):
         rails.append(pts); continue
     at = area_type(t)
@@ -243,7 +276,7 @@ for rid, (mem, t) in rels.items():
         if len(pts) < 4 or not inside_bbox(pts): continue
         if 'building' in t:
             ring = simplify_ring(pts[:-1], 0.35)
-            blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring)); add_poi(t, pts)
+            blds.append([BLD_KINDS.index(bld_kind(t)), bld_height(t)] + enc(ring)); bld_rings.append(ring); add_poi(t, pts)
         else:
             at = area_type(t)
             if at:
@@ -264,6 +297,11 @@ for rid, (mem, t) in rels.items():
 for nid_, ((x, y), t) in nodes.items():
     if t and t.get('name') and (t.get('amenity') in ('hospital', 'police', 'theatre', 'townhall', 'bus_station') or t.get('tourism') in ('museum', 'attraction') or t.get('historic') in ('monument',)):
         if 0 < x < WM and 0 < y < HM: pois.append([t['name'], round(x, 1), round(y, 1), 'poi'])
+
+for nid_, ((x, y), t) in nodes.items():
+    if not t: continue
+    if t.get('barrier') == 'gate' or t.get('entrance'): gates.append((x, y))
+    if t.get('name') and biz_cat(t) and 0 < x < WM and 0 < y < HM: bizraw.append((t['name'], biz_cat(t), (x, y)))
 
 places = [[t['name'], round(x, 1), round(y, 1)] for (x, y), t in nodes.values() if t and t.get('place') in ('suburb', 'neighbourhood', 'quarter') and t.get('name')]
 trees = [(x, y) for (x, y), t in nodes.values() if t and t.get('natural') == 'tree' and 0 < x < WM and 0 < y < HM]
@@ -388,6 +426,113 @@ for b in blds:
 for r in roads:
     if r['cls'] in DRIVE: line(d, r['pts'], 3.0, ROAD)
 
+# ---------------- Zonas valladas ----------------
+OPEN = (ROAD, WALK, PLAZA, BLD, WATER)
+base = img.load()
+corr = Image.new('L', (GW, GH), 0); dc = ImageDraw.Draw(corr)
+for ring in rail_areas: dc.polygon(g(ring), fill=1)
+for pts in rail_all: line(dc, pts, 6, 1)
+cm = corr.load()
+cell = lambda x, y: (min(GW - 1, max(0, int(x / CELL))), min(GH - 1, max(0, int(y / CELL))))
+
+
+def clip_runs(pts, ok, step=1.0):
+    # parte una polilínea en tramos cuyos puntos cumplen ok(x, y)
+    out, cur = [], []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        L = math.hypot(bx - ax, by - ay); n = max(1, int(L / step))
+        for k in range(n + (1 if (bx, by) == pts[-1] else 0)):
+            q = (ax + (bx - ax) * k / n, ay + (by - ay) * k / n)
+            if ok(*q): cur.append(q)
+            else:
+                if len(cur) > 2: out.append(cur)
+                cur = []
+    if len(cur) > 2: out.append(cur)
+    return [dp(r, 0.3) for r in out]
+
+
+near_gate = lambda x, y: any(abs(x - gx) < 2.5 and abs(y - gy) < 2.5 for gx, gy in gates_near(x, y))
+gate_grid = defaultdict(list)
+for gx, gy in gates: gate_grid[(int(gx // 20), int(gy // 20))].append((gx, gy))
+gates_near = lambda x, y: [q for i in (-1, 0, 1) for j in (-1, 0, 1) for q in gate_grid[(int(x // 20) + i, int(y // 20) + j)]]
+free = lambda x, y: base[cell(x, y)] not in OPEN and not near_gate(x, y)
+fence_out = []
+for typ, pts in fences:
+    for run in clip_runs(pts, free): fence_out.append((typ, run))
+# valla metálica a ambos lados de las vías (fuera del recinto) y alrededor del recinto ferroviario
+outside = lambda x, y: free(x, y) and not cm[cell(x, y)]
+for pts in rail_all:
+    for side in (-1, 1):
+        off = []
+        for i, (x, y) in enumerate(pts):
+            a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+            dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
+            off.append((x - dy / L * 4.5 * side, y + dx / L * 4.5 * side))
+        for run in clip_runs(off, outside): fence_out.append((4, run))
+for ring in rail_areas:
+    for run in clip_runs(ring + [ring[0]], free): fence_out.append((4, run))
+for ring in pitch_rings:
+    for run in clip_runs(ring + [ring[0]], free): fence_out.append((4, run))
+# a la rejilla: las vallas son sólidas y las vías no se pueden pisar (salvo pasos a nivel)
+mask = Image.new('L', (GW, GH), 0); dm = ImageDraw.Draw(mask)
+for typ, run in fence_out:
+    w = 1.6 if typ == 2 else 1.0
+    dm.line(g(run), fill=1, width=max(1, int(round(w / CELL))))
+    dm.line([(x + 0.5, y + 0.5) for x, y in g(run)], fill=1, width=1)
+mk = mask.load()
+nf = nr = 0
+for y in range(GH):
+    for x in range(GW):
+        v = base[x, y]
+        if v in OPEN: continue
+        if mk[x, y]: base[x, y] = FENCE; nf += 1
+        elif cm[x, y] and v != PARKING: base[x, y] = RAIL; nr += 1
+print('vallas', len(fence_out), 'casillas valla', nf, 'casillas vía', nr)
+
+# ---------------- Negocios: rótulo en la fachada más cercana ----------------
+bgrid = defaultdict(list)
+for bi, ring in enumerate(bld_rings):
+    xs = [p[0] for p in ring]; ys = [p[1] for p in ring]
+    for gx in range(int(min(xs) // 30), int(max(xs) // 30) + 1):
+        for gy in range(int(min(ys) // 30), int(max(ys) // 30) + 1): bgrid[(gx, gy)].append(bi)
+used_edges = defaultdict(list)
+biz = []
+seen_biz = set()
+for name, cat, (x, y) in bizraw:
+    if (name, round(x), round(y)) in seen_biz: continue
+    seen_biz.add((name, round(x), round(y)))
+    best = None
+    cands = {bi for i in (-1, 0, 1) for j in (-1, 0, 1) for bi in bgrid[(int(x // 30) + i, int(y // 30) + j)]}
+    for bi in cands:
+        ring = bld_rings[bi]; n = len(ring)
+        area = sum(ring[j][0] * ring[(j + 1) % n][1] - ring[(j + 1) % n][0] * ring[j][1] for j in range(n))
+        sg = 1 if area > 0 else -1
+        for j in range(n):
+            (ax, ay), (bx, by) = ring[j], ring[(j + 1) % n]
+            ex, ey = bx - ax, by - ay; L = math.hypot(ex, ey)
+            if L < 2.5: continue
+            t = max(0.0, min(1.0, ((x - ax) * ex + (y - ay) * ey) / (L * L)))
+            px, py = ax + ex * t, ay + ey * t
+            nx, ny = ey / L * sg, -ex / L * sg
+            # la fachada tiene que dar a la calle
+            if base[cell(px + nx * 3, py + ny * 3)] in (BLD, FENCE, RAIL): continue
+            dd = math.hypot(px - x, py - y)
+            if dd < 25 and (best is None or dd < best[0]): best = (dd, bi, j, t, L, px, py, nx, ny, ax, ay, ex / L, ey / L)
+    if not best: continue
+    dd, bi, j, t, L, px, py, nx, ny, ax, ay, ux, uy = best
+    sw = max(2.2, min(6.5, 1.0 + len(name) * 0.32, L - 0.6))
+    pos = t * L
+    pos = max(sw / 2 + 0.3, min(L - sw / 2 - 0.3, pos))
+    # si ya hay un rótulo en esa fachada, se corre al lado
+    for _ in range(6):
+        hit = [q for q in used_edges[(bi, j)] if abs(q[0] - pos) < (q[1] + sw) / 2 + 0.3]
+        if not hit: break
+        pos = hit[0][0] + (hit[0][1] + sw) / 2 + 0.35
+    if pos + sw / 2 > L - 0.2: continue
+    used_edges[(bi, j)].append((pos, sw))
+    biz.append([nid(name), BIZ_CATS.index(cat), round(ax + ux * pos, 2), round(ay + uy * pos, 2), round(math.atan2(ny, nx), 3), round(sw, 2)])
+print('negocios con rótulo', len(biz), 'de', len(bizraw))
+
 
 def rle(arr, big=False):
     out = bytearray()
@@ -408,6 +553,7 @@ print('raster', GW, 'x', GH)
 
 # vista previa para revisar
 pal = {GRASS: (150, 178, 100), ROAD: (60, 60, 66), WALK: (190, 185, 172), BLD: (176, 98, 70), WATER: (60, 140, 180), PARK: (100, 160, 70), PLAZA: (220, 200, 160), PITCH: (70, 150, 70), GROUND: (170, 165, 155), FIELD: (205, 185, 110), PARKING: (120, 120, 125), TRACK: (170, 140, 100)}
+pal[FENCE] = (255, 40, 200); pal[RAIL] = (120, 80, 160)
 prev = Image.new('RGB', (GW, GH)); prev.putdata([pal[v] for v in tiles]); prev.save(os.path.join(HERE, 'preview.png'))
 
 # Puntos de la carrera del Coso: anillo alrededor del Casco Antiguo
@@ -447,6 +593,8 @@ data = {
     'pois': pois, 'places': places,
     'trees': [v for x, y in trees for v in (int(x * Q), int(y * Q))],
     'race': race,
+    'fences': [[typ] + enc(run) for typ, run in fence_out],
+    'biz': biz, 'bizcats': BIZ_CATS,
     'tiles': rle(tiles), 'tnames': rle(namev),
 }
 js = '// Datos de Huesca generados por tools/osm/build.py\n// © colaboradores de OpenStreetMap, licencia ODbL (openstreetmap.org/copyright)\nconst HDATA = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n'

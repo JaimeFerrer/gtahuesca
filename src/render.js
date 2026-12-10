@@ -54,6 +54,9 @@ function paintGround(ctx, v, fine) {
     ctx.strokeStyle = '#7d7262'; ctx.lineWidth = 3 * PXM; ctx.stroke(r.path);
     ctx.strokeStyle = '#4a433b'; ctx.lineWidth = 0.25 * PXM; ctx.stroke(r.path);
   }
+  // vallas y muros (en el minimapa y como base de las vallas 3D)
+  const FCOL = ['#5d6a5a', '#8f8678', '#9c8a6a', '#3f6b2f', '#55705a'];
+  for (const f of query(IX.fences, v)) { ctx.strokeStyle = FCOL[f.type]; ctx.lineWidth = (f.type === 2 ? 1.8 : f.type === 3 ? 1.2 : 0.5) * PXM; ctx.stroke(f.path); }
   const bs = query(IX.blds, v);
   ctx.fillStyle = 'rgba(20,16,12,.32)'; ctx.strokeStyle = 'rgba(20,16,12,.2)'; ctx.lineWidth = 2.4 * PXM;
   for (const b of bs) { ctx.stroke(b.path); ctx.fill(b.path); }

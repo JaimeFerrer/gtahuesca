@@ -3,8 +3,9 @@ const PXM = 8;                         // píxeles por metro
 const T = HDATA.cell * PXM;            // tamaño de casilla de colisión en píxeles (2 m)
 const MW = HDATA.gw, MH = HDATA.gh;
 const WORLD_W = HDATA.wm * PXM, WORLD_H = HDATA.hm * PXM;
-const GRASS = 0, ROAD = 1, WALK = 2, BLD = 3, WATER = 4, PARK = 5, PLAZA = 6, PITCH = 7, GROUND = 8, FIELD = 9, PARKING = 10, TRACK = 11;
-const SOLID = (t) => t === BLD || t === WATER;
+const GRASS = 0, ROAD = 1, WALK = 2, BLD = 3, WATER = 4, PARK = 5, PLAZA = 6, PITCH = 7, GROUND = 8, FIELD = 9, PARKING = 10, TRACK = 11, FENCE = 12, RAIL = 13;
+// edificios, agua, vallas y muros, y las vías del tren (no se puede pasar)
+const SOLID = (t) => t === BLD || t === WATER || t === FENCE || t === RAIL;
 const ROAD_CLS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'link', 'track', 'pedestrian', 'footway', 'cycleway', 'path', 'steps'];
 const AREA_TYPES = ['urban', 'park', 'grass', 'forest', 'farmland', 'orchard', 'scrub', 'water', 'pitch', 'ground', 'parking', 'plaza', 'cemetery', 'pool', 'track'];
 const BLD_KINDS = ['house', 'church', 'hospital', 'police', 'school', 'industrial', 'public', 'station', 'sport', 'bull'];
@@ -71,8 +72,8 @@ function query(ix, v) {
   return out;
 }
 
-const IX = { areas: makeIndex(), roads: makeIndex(), blds: makeIndex(), water: makeIndex(), rails: makeIndex() };
-const trees = [], lamps = [], nodes = [], edges = [];
+const IX = { areas: makeIndex(), roads: makeIndex(), blds: makeIndex(), water: makeIndex(), rails: makeIndex(), fences: makeIndex() };
+const trees = [], lamps = [], nodes = [], edges = [], fences = [], business = [];
 const POIS = [], PLACES_N = [];
 const ROOF = ['#b4553a', '#c0643f', '#a64b34', '#c97a4f', '#b86b45', '#9e4a33', '#bdb6a8', '#a9a39a', '#c9c1b0', '#b3a58f', '#c47a4a', '#a85a3a'];
 
@@ -93,6 +94,10 @@ function genMap() {
     const col = { church: '#cfa66b', hospital: '#e4e7ea', police: '#4f6275', school: '#b5714f', industrial: '#9ea2a6', public: '#c39a6a', station: '#8fa3b0', sport: '#a9b3bb', bull: '#d9bb8c' }[kind] || ROOF[(hash2(i, 7) * ROOF.length) | 0];
     indexAdd(IX.blds, { kind, col, h: a[1] / 10, pts: p, path: mkPath(p, true), bb: ext(p, 30) });
   });
+  // vallas, muros, muralla y setos (0 valla, 1 muro, 2 muralla, 3 seto, 4 valla metálica)
+  HDATA.fences.forEach((a) => { const p = decPts(a, 1); if (p.length >= 4) { const f = { type: a[0], pts: p, path: mkPath(p, false), bb: ext(p, 10) }; fences.push(f); indexAdd(IX.fences, f); } });
+  // negocios reales con su rótulo en la fachada
+  for (const [ni, ci, x, y, a, w] of HDATA.biz) business.push({ name: HDATA.names[ni], cat: HDATA.bizcats[ci], x: x * PXM, y: y * PXM, a, w });
   HDATA.rails.forEach((a) => { const p = decPts(a, 0); if (p.length >= 4) indexAdd(IX.rails, { path: mkPath(p, false), bb: ext(p, 20) }); });
   for (const [n, x, y, k] of HDATA.pois) { if (!POIS.some((q) => q.name === n && dist(q.x, q.y, x * PXM, y * PXM) < 150 * PXM)) POIS.push({ name: n, x: x * PXM, y: y * PXM, kind: k }); }
   for (const [n, x, y] of HDATA.places) PLACES_N.push({ name: n, x: x * PXM, y: y * PXM });
