@@ -59,7 +59,9 @@ El tráfico circula por la red de calles real respetando los sentidos únicos, y
 
 ### En 3D
 
-Los edificios se levantan con la planta real de OpenStreetMap y su altura (`height` o `building:levels` cuando el dato existe, unos 4.000 de 5.180; el resto se estima por tipo y por cercanía al centro). El Casco Antiguo tiene tejados de teja; la torre de la Catedral es un modelo aproximado. El suelo son texturas generadas al vuelo con las calles, aceras, marcas viales, parques y el río, en trozos de 256 m alrededor del jugador.
+Los edificios se levantan con la planta real de OpenStreetMap y su altura (`height` o `building:levels` cuando el dato existe, unos 4.000 de 5.180; el resto se estima por tipo y por cercanía al centro). El Casco Antiguo tiene tejados de teja. El suelo son texturas generadas al vuelo con las calles, aceras, marcas viales, parques y el río, en trozos de 256 m alrededor del jugador.
+
+Los monumentos están hechos a mano sobre su planta real: la Catedral (fachada gótica con portada, rosetón y torre), el Ayuntamiento renacentista, San Pedro el Viejo con su torre románica, la Basílica de San Lorenzo, el Círculo Oscense con su cúpula, el Teatro Olimpia y el Torreón del Amparo de la muralla. La Plaza López Allué tiene sus porches, la Plaza de Navarra su fuente y el Parque Miguel Servet el monumento a Las Pajaritas. De noche se iluminan.
 
 La luz sigue la hora del juego: sol con sombras, atardecer anaranjado, noche con estrellas, ventanas encendidas, farolas y faros. Al norte se ven la Sierra de Guara y el Pirineo nevado.
 
@@ -110,6 +112,7 @@ También hay tráfico con IA, peatones, policía que te persigue por la red de c
 | `src/render.js` | Pintado del suelo (texturas del terreno y minimapa) |
 | `src/render3d.js` | Escena 3D: edificios, árboles, farolas, coches, peatones, cielo, luz y cámara |
 | `src/extras.js` | Armas, locales, talleres, casa, helicóptero, mando, vistas y menú |
+| `src/monuments.js` | Monumentos hechos a mano, porches de la Plaza López Allué, fuente de la Plaza de Navarra y Las Pajaritas |
 | `src/futbol.js` | Partido de fútbol en El Alcoraz: estadio, IA de los equipos y balón |
 | `src/main.js` | Bucle principal, controles, HUD y minimapa |
 | `vendor/three.min.js` | Three.js r149 (licencia MIT) |

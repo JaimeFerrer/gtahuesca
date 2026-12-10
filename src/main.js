@@ -738,6 +738,8 @@ function boot(data) {
   setupPlaces();
   setupServices();
   setupFutbol();
+  claimMonuments();
+  claimFountain();
   buildMini();
   init3d();
   load(data);

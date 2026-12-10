@@ -561,6 +561,7 @@ function buildBuildings() {
   const wc = new THREE.Color(), sc = new THREE.Color(), rc = new THREE.Color(), lc = new THREE.Color(), dc2 = new THREE.Color();
   for (let i = 0; i < items.length; i++) {
     const b = items[i], p = b.pts, n = p.length / 2;
+    if (b.custom) continue; // monumento hecho a medida (src/monuments.js)
     let area = 0, cx = 0, cy = 0;
     for (let j = 0; j < n; j++) { const k = (j + 1) % n; area += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1]; cx += p[j * 2]; cy += p[j * 2 + 1]; }
     area /= 2; cx /= n; cy /= n;
@@ -678,25 +679,9 @@ function buildBuildings() {
     const c = [(k % NBX + 0.5) * 512, (Math.floor(k / NBX) + 0.5) * 512];
     mk(B.wall, wallMat, c); mk(B.shop, shopMat, c); mk(B.tile, roofTileMat, c); mk(B.flat, roofFlatMat, c); mk(B.trim, trimMat, c);
   }
-  buildLandmarks();
+  buildMonuments();
 }
 // Torre de la Catedral (unos 50 m, sobre el lado sur del templo)
-function buildLandmarks() {
-  const c = PLACES.catedral, K = partsKit();
-  const stone = '#cda775', dark = '#8a6a44';
-  K.box(9, 34, 9, 0, 17, 0, stone);
-  for (let y = 6; y < 34; y += 7) K.box(9.3, 0.35, 9.3, 0, y, 0, '#b89463');
-  K.box(9.6, 1, 9.6, 0, 34.5, 0, dark);
-  K.box(7.6, 9, 7.6, 0, 39.5, 0, stone);
-  for (const [x, z] of [[0, 3.85], [0, -3.85], [3.85, 0], [-3.85, 0]]) K.box(x ? 0.3 : 2.4, 4.5, x ? 2.4 : 0.3, x, 39.5, z, '#2a2118');
-  K.box(8.2, 0.8, 8.2, 0, 44.4, 0, dark);
-  const cone = new THREE.ConeGeometry(4.3, 7, 4); cone.rotateY(Math.PI / 4);
-  K.geo(cone, '#7d6a52', tr(0, 48.3, 0));
-  const m = new THREE.Mesh(mergeParts(K.P), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
-  m.position.set(c.x * M - 6, groundM(c.x * M - 6, c.y * M + 26) - 0.5, c.y * M + 26); m.castShadow = m.receiveShadow = true;
-  scene.add(m);
-}
-
 // ---------------- Vallas, muros, muralla y setos ----------------
 // Siguen el relieve: cada tramo se parte en trozos de 4 m apoyados en el suelo
 function buildFences() {
@@ -1513,6 +1498,7 @@ function render3d(dt) {
   lampHeads.material.color.set(nt > 0.1 ? '#ffe0a0' : '#d8d6cc'); if (nt > 0.1) lampHeads.material.color.multiplyScalar(4);
   updateTrafficLights();
   updateBiz(dt);
+  updateMonuments();
   if (player.car && !player.car.dead && nt > 0.02) {
     const c = player.car, cs = Math.cos(c.a), sn = Math.sin(c.a), L = c.t.w * M / 2;
     headSpot.intensity = 1.6 * nt;
