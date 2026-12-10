@@ -8,6 +8,7 @@ let pmrem = null, envScene = null, envGround = null, envHour = -99;
 const cam3 = { yaw: 0, look: 0, lookT: 0, pitch: 0.2, dist: 4, menuA: 0 };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), CL = new THREE.Color(), CL2 = new THREE.Color();
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const UP = new THREE.Vector3(0, 1, 0);
 const tr = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
 const env3 = { night: 0, day: 1, gold: 0, exposure: 1, sunDir: new THREE.Vector3(0.4, 0.8, 0.4) };
 
@@ -323,7 +324,7 @@ function updateSky() {
 const CHM = 256, CHP = CHM * PXM, CHNX = Math.ceil(WORLD_W / CHP), CHNY = Math.ceil(WORLD_H / CHP);
 const CHRES = LOWQ ? 512 : 1024, CH_RAD = LOWQ ? 220 : 340, CH_MAX = LOWQ ? 14 : 26;
 const chunks = new Map();
-let chunkGeo = null, maxAniso = 1, detailTex = null;
+let maxAniso = 1, detailTex = null;
 // el suelo lleva un "ruido" de detalle a escala de metros para que el asfalto y la tierra no se vean lisos
 function groundMat(map) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.96, metalness: 0, envMapIntensity: 0.22 });
@@ -335,22 +336,34 @@ function groundMat(map) {
   };
   return m;
 }
+// Malla de terreno con las alturas reales y normales calculadas de la pendiente (sin costuras entre trozos)
+function terrainGeo(cx, cz, sx, sz, nx, nz, drop) {
+  const g = new THREE.PlaneGeometry(sx, sz, nx, nz); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, nr = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + cx, z = p.getZ(i) + cz;
+    p.setY(i, groundM(x, z) - (drop || 0));
+    const dx = groundM(x + 3, z) - groundM(x - 3, z), dz = groundM(x, z + 3) - groundM(x, z - 3);
+    V.set(-dx / 6, 1, -dz / 6).normalize(); nr.setXYZ(i, V.x, V.y, V.z);
+  }
+  g.computeBoundingSphere();
+  return g;
+}
 function buildGroundBase() {
   maxAniso = renderer.capabilities.getMaxAnisotropy();
   detailTex = new THREE.CanvasTexture(noiseCanvas(256, 900, 5));
   detailTex.wrapS = detailTex.wrapT = THREE.RepeatWrapping;
-  chunkGeo = new THREE.PlaneGeometry(CHM, CHM); chunkGeo.rotateX(-Math.PI / 2);
   const BW = LOWQ ? 2048 : 4096, k = BW / WORLD_W, BH = Math.round(WORLD_H * k);
   const tex = canvasTex(BW, BH, (g) => { g.setTransform(k, 0, 0, k, 0, 0); paintGround(g, { l: 0, t: 0, r: WORLD_W, b: WORLD_H }, false); });
   tex.anisotropy = maxAniso;
-  const geo = new THREE.PlaneGeometry(WORLD_W * M, WORLD_H * M); geo.rotateX(-Math.PI / 2);
+  const geo = terrainGeo(WORLD_W * M / 2, WORLD_H * M / 2, WORLD_W * M, WORLD_H * M, LOWQ ? 110 : 220, LOWQ ? 100 : 200, 0.25);
   const bm = groundMat(tex); bm.polygonOffset = true; bm.polygonOffsetFactor = 2; bm.polygonOffsetUnits = 2;
   const base = new THREE.Mesh(geo, bm);
   base.position.set(WORLD_W * M / 2, 0, WORLD_H * M / 2); base.receiveShadow = true;
   scene.add(base);
-  const outGeo = new THREE.PlaneGeometry(12000, 12000); outGeo.rotateX(-Math.PI / 2);
+  const outGeo = terrainGeo(WORLD_W * M / 2, WORLD_H * M / 2, 12000, 12000, 120, 120, 2.5);
   const out = new THREE.Mesh(outGeo, new THREE.MeshStandardMaterial({ color: '#b2a46c', roughness: 1 }));
-  out.position.set(WORLD_W * M / 2, -0.3, WORLD_H * M / 2);
+  out.position.set(WORLD_W * M / 2, 0, WORLD_H * M / 2);
   scene.add(out);
 }
 function updateChunks(fx, fz) {
@@ -368,7 +381,7 @@ function updateChunks(fx, fz) {
     const cx = best % CHNX, cz = Math.floor(best / CHNX), s = CHRES / CHP;
     const tex = canvasTex(CHRES, CHRES, (g) => { g.setTransform(s, 0, 0, s, -cx * CHP * s, -cz * CHP * s); paintGround(g, { l: cx * CHP, t: cz * CHP, r: (cx + 1) * CHP, b: (cz + 1) * CHP }, true); });
     tex.anisotropy = maxAniso;
-    const mesh = new THREE.Mesh(chunkGeo, groundMat(tex));
+    const mesh = new THREE.Mesh(terrainGeo((cx + 0.5) * CHM, (cz + 0.5) * CHM, CHM, CHM, 32, 32, 0), groundMat(tex));
     mesh.position.set((cx + 0.5) * CHM, 0, (cz + 0.5) * CHM); mesh.receiveShadow = true;
     scene.add(mesh);
     chunks.set(best, { mesh, d: bd });
@@ -377,7 +390,7 @@ function updateChunks(fx, fz) {
     let far = -1, fd = -1;
     for (const [k, c] of chunks) if (c.d > fd) { fd = c.d; far = k; }
     const c = chunks.get(far);
-    if (c.d > CH_RAD) { scene.remove(c.mesh); c.mesh.material.map.dispose(); c.mesh.material.dispose(); chunks.delete(far); }
+    if (c.d > CH_RAD) { scene.remove(c.mesh); c.mesh.material.map.dispose(); c.mesh.material.dispose(); c.mesh.geometry.dispose(); chunks.delete(far); }
   }
 }
 
@@ -577,6 +590,11 @@ function buildBuildings() {
       nrm.push([vx * k, vz * k]);
     }
     const off = (j, d) => [pts[j][0] + nrm[j][0] * d, pts[j][1] + nrm[j][1] * d];
+    // sobre el relieve: cada esquina arranca de su suelo (enterrada medio metro) y la cubierta queda horizontal
+    const gy = pts.map((q) => groundM(q[0], q[1])), bot = gy.map((g) => g - 0.6);
+    const gavg = gy.reduce((s, g) => s + g, 0) / n, gmax = Math.max(...gy);
+    const T = Math.max(gavg + h, gmax + Math.min(h, 2.5));
+    const vAt = (y, j) => vy0 + (y - gy[j] - g0) / FLOOR / 8;
     // fachadas
     let run = 0;
     for (let j = 0; j < n; j++) {
@@ -586,25 +604,28 @@ function buildBuildings() {
       const ua = run, ub = run + len; run += len;
       if (plain) {
         // fábrica lisa con hiladas: sillares de la iglesia o paneles de la nave
-        const bands = Math.max(1, Math.round(h / 3));
-        for (let q = 0; q < bands; q++) { CL.copy(wc).multiplyScalar(q % 2 ? 0.93 : 1); quad(B.trim, [a[0], h * q / bands, a[1]], [c[0], h * q / bands, c[1]], [c[0], h * (q + 1) / bands, c[1]], [a[0], h * (q + 1) / bands, a[1]], CL, want); }
+        const bands = Math.max(1, Math.round((T - gavg) / 3));
+        const ya = (q) => lerp(bot[j], T, q / bands), yc = (q) => lerp(bot[k], T, q / bands);
+        for (let q = 0; q < bands; q++) { CL.copy(wc).multiplyScalar(q % 2 ? 0.93 : 1); quad(B.trim, [a[0], ya(q), a[1]], [c[0], yc(q), c[1]], [c[0], yc(q + 1), c[1]], [a[0], ya(q + 1), a[1]], CL, want); }
         continue;
       }
       if (g0) {
         const sa = ua / SHOP_BAY / 8 + su0, sb = ub / SHOP_BAY / 8 + su0;
-        quad(B.shop, [a[0], 0, a[1], sa, 0], [c[0], 0, c[1], sb, 0], [c[0], g0, c[1], sb, 1], [a[0], g0, a[1], sa, 1], sc, want);
+        quad(B.shop, [a[0], bot[j], a[1], sa, 0], [c[0], bot[k], c[1], sb, 0], [c[0], gy[k] + g0, c[1], sb, 1], [a[0], gy[j] + g0, a[1], sa, 1], sc, want);
       }
-      const wa = ua / BAY / 8 + u0, wb = ub / BAY / 8 + u0, v0 = vy0, v1 = vy0 + (h - g0) / FLOOR / 8;
-      quad(B.wall, [a[0], g0, a[1], wa, v0], [c[0], g0, c[1], wb, v0], [c[0], h, c[1], wb, v1], [a[0], h, a[1], wa, v1], wc, want);
+      const wa = ua / BAY / 8 + u0, wb = ub / BAY / 8 + u0;
+      const y0a = g0 ? gy[j] + g0 : bot[j], y0c = g0 ? gy[k] + g0 : bot[k];
+      quad(B.wall, [a[0], y0a, a[1], wa, vAt(y0a, j)], [c[0], y0c, c[1], wb, vAt(y0c, k)], [c[0], T, c[1], wb, vAt(T, k)], [a[0], T, a[1], wa, vAt(T, j)], wc, want);
     }
     // cornisa saliente en lo alto (y una imposta sobre los bajos comerciales)
     if (!plain && h > 5) {
-      const ledges = [[h - 0.35, h, 0.32]]; if (g0) ledges.push([g0 - 0.05, g0 + 0.2, 0.12]);
-      for (const [y0, y1, d] of ledges) for (let j = 0; j < n; j++) {
+      const ledges = [[() => T - 0.35, () => T, 0.32]]; if (g0) ledges.push([(j) => gy[j] + g0 - 0.05, (j) => gy[j] + g0 + 0.2, 0.12]);
+      for (const [f0, f1, d] of ledges) for (let j = 0; j < n; j++) {
         const k = (j + 1) % n, A = off(j, d), C = off(k, d), want = [en[j][0], 0, en[j][1]];
-        quad(B.trim, [A[0], y0, A[1]], [C[0], y0, C[1]], [C[0], y1, C[1]], [A[0], y1, A[1]], lc, want);
-        quad(B.trim, [pts[j][0], y0, pts[j][1]], [pts[k][0], y0, pts[k][1]], [C[0], y0, C[1]], [A[0], y0, A[1]], dc2, down);
-        if (!tile) quad(B.trim, [pts[j][0], y1, pts[j][1]], [pts[k][0], y1, pts[k][1]], [C[0], y1, C[1]], [A[0], y1, A[1]], lc, up);
+        const a0 = f0(j), a1 = f1(j), c0 = f0(k), c1 = f1(k);
+        quad(B.trim, [A[0], a0, A[1]], [C[0], c0, C[1]], [C[0], c1, C[1]], [A[0], a1, A[1]], lc, want);
+        quad(B.trim, [pts[j][0], a0, pts[j][1]], [pts[k][0], c0, pts[k][1]], [C[0], c0, C[1]], [A[0], a0, A[1]], dc2, down);
+        if (!tile) quad(B.trim, [pts[j][0], a1, pts[j][1]], [pts[k][0], c1, pts[k][1]], [C[0], c1, C[1]], [A[0], a1, A[1]], lc, up);
       }
     }
     // tejado
@@ -612,32 +633,32 @@ function buildBuildings() {
     let tris;
     try { tris = THREE.ShapeUtils.triangulateShape(ctr, []); } catch (e) { tris = []; }
     if (tile) {
-      // a cuatro aguas con alero: anillo exterior en h y anillo interior (cumbrera) más alto
+      // a cuatro aguas con alero: anillo exterior a la altura del muro y anillo interior (cumbrera) más alto
       rc.set(b.kind === 'church' ? '#9c5a3e' : TERRA[(hash2(i, 3) * TERRA.length) | 0]);
       const mx = cx * M, mz = cy * M, rad = Math.sqrt(am / Math.PI), rise = clamp(rad * 0.42, 1.2, 4.5), ins = 0.28;
       const outer = pts.map((_, j) => off(j, 0.45)), inner = pts.map((q) => [mx + (q[0] - mx) * ins, mz + (q[1] - mz) * ins]);
       for (let j = 0; j < n; j++) {
         const k = (j + 1) % n, A = outer[j], C = outer[k], Ai = inner[j], Ci = inner[k];
         const ex = C[0] - A[0], ez = C[1] - A[1], el = Math.hypot(ex, ez) || 1, dx = ex / el, dz = ez / el;
-        const uv = (q, y) => { const t = (q[0] - A[0]) * dx + (q[1] - A[1]) * dz; return [q[0], y, q[1], t / 2.2, Math.hypot(q[0] - A[0] - dx * t, q[1] - A[1] - dz * t, y - h) / 2.2]; };
-        quad(B.tile, uv(A, h - 0.15), uv(C, h - 0.15), uv(Ci, h + rise), uv(Ai, h + rise), rc, [en[j][0], 1, en[j][1]]);
+        const uv = (q, y) => { const t = (q[0] - A[0]) * dx + (q[1] - A[1]) * dz; return [q[0], y, q[1], t / 2.2, Math.hypot(q[0] - A[0] - dx * t, q[1] - A[1] - dz * t, y - T) / 2.2]; };
+        quad(B.tile, uv(A, T - 0.15), uv(C, T - 0.15), uv(Ci, T + rise), uv(Ai, T + rise), rc, [en[j][0], 1, en[j][1]]);
       }
       for (const t of tris) {
-        const [a, bb, c] = t.map((id) => [inner[id][0], h + rise, inner[id][1], inner[id][0] / 2.2, inner[id][1] / 2.2]);
+        const [a, bb, c] = t.map((id) => [inner[id][0], T + rise, inner[id][1], inner[id][0] / 2.2, inner[id][1] / 2.2]);
         tri(B.tile, a, bb, c, rc, up);
       }
     } else {
       rc.set(['#8e8a84', '#9d978e', '#7e7b78', '#a7a196', '#8f8778'][(hash2(i, 4) * 5) | 0]);
-      const top = h > 6 && !plain ? h - 0.2 : h;
+      const ft = h > 6 && !plain ? T - 0.2 : T;
       for (const t of tris) {
-        const [a, bb, c] = t.map((id) => [pts[id][0], top, pts[id][1], pts[id][0] / 6, pts[id][1] / 6]);
+        const [a, bb, c] = t.map((id) => [pts[id][0], ft, pts[id][1], pts[id][0] / 6, pts[id][1] / 6]);
         tri(B.flat, a, bb, c, rc, up);
       }
       // pretil con su cara interior
       if (h > 6 && !plain) for (let j = 0; j < n; j++) {
         const k = (j + 1) % n, a = pts[j], c = pts[k];
-        quad(B.trim, [a[0], top, a[1]], [c[0], top, c[1]], [c[0], h + 0.9, c[1]], [a[0], h + 0.9, a[1]], CL.copy(wc).multiplyScalar(0.85), [-en[j][0], 0, -en[j][1]]);
-        quad(B.trim, [a[0], h, a[1]], [c[0], h, c[1]], [c[0], h + 0.9, c[1]], [a[0], h + 0.9, a[1]], wc, [en[j][0], 0, en[j][1]]);
+        quad(B.trim, [a[0], ft, a[1]], [c[0], ft, c[1]], [c[0], T + 0.9, c[1]], [a[0], T + 0.9, a[1]], CL.copy(wc).multiplyScalar(0.85), [-en[j][0], 0, -en[j][1]]);
+        quad(B.trim, [a[0], T, a[1]], [c[0], T, c[1]], [c[0], T + 0.9, c[1]], [a[0], T + 0.9, a[1]], wc, [en[j][0], 0, en[j][1]]);
       }
     }
   }
@@ -670,7 +691,7 @@ function buildLandmarks() {
   const cone = new THREE.ConeGeometry(4.3, 7, 4); cone.rotateY(Math.PI / 4);
   K.geo(cone, '#7d6a52', tr(0, 48.3, 0));
   const m = new THREE.Mesh(mergeParts(K.P), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
-  m.position.set(c.x * M - 6, 0, c.y * M + 26); m.castShadow = m.receiveShadow = true;
+  m.position.set(c.x * M - 6, groundM(c.x * M - 6, c.y * M + 26) - 0.5, c.y * M + 26); m.castShadow = m.receiveShadow = true;
   scene.add(m);
 }
 
@@ -701,8 +722,9 @@ function buildTrees() {
     list.forEach((t, i) => {
       const r = t.r * M * 0.9, th = 2 + r * 0.6, x = t.x * M - cx, z = t.y * M - cz;
       q.setFromAxisAngle(V.set(0, 1, 0), t.c * 6);
-      m4.compose(ps.set(x, th + r * 0.8, z), q, sc.set(r, r * 0.95, r)); crown.setMatrixAt(i, m4);
-      m4.compose(ps.set(x, 0, z), q, sc.set(1 + r * 0.08, th + r * 0.4, 1 + r * 0.08)); trunk.setMatrixAt(i, m4);
+      const gy = groundM(t.x * M, t.y * M);
+      m4.compose(ps.set(x, gy + th + r * 0.8, z), q, sc.set(r, r * 0.95, r)); crown.setMatrixAt(i, m4);
+      m4.compose(ps.set(x, gy - 0.3, z), q, sc.set(1 + r * 0.08, th + r * 0.4, 1 + r * 0.08)); trunk.setMatrixAt(i, m4);
       crown.setColorAt(i, greens[(t.c * greens.length) | 0]);
     });
     for (const m of [crown, trunk]) {
@@ -724,14 +746,17 @@ function buildLamps() {
   const poolG = new THREE.PlaneGeometry(10, 10); poolG.rotateX(-Math.PI / 2);
   poolMat = new THREE.MeshBasicMaterial({ map: radialTex([[0, 'rgba(255,200,120,1)'], [0.35, 'rgba(255,170,80,.45)'], [1, 'rgba(255,150,60,0)']]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
   lampPools = new THREE.InstancedMesh(poolG, poolMat, n);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ps = new THREE.Vector3();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tq = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ps = new THREE.Vector3();
   lamps.forEach((l, i) => {
     const a = hash2(Math.round(l.x), Math.round(l.y)) * TAU, x = l.x * M, z = l.y * M;
     q.setFromAxisAngle(V.set(0, 1, 0), a);
-    m4.compose(ps.set(x, 0, z), q, one); poles.setMatrixAt(i, m4);
-    const hx = x + Math.cos(-a) * 1.15, hz = z + Math.sin(-a) * 1.15;
-    m4.compose(ps.set(hx, 5.9, hz), q, one); lampHeads.setMatrixAt(i, m4);
-    m4.compose(ps.set(hx, 0.06, hz), q, one); lampPools.setMatrixAt(i, m4);
+    const gy = groundM(x, z);
+    m4.compose(ps.set(x, gy - 0.2, z), q, one); poles.setMatrixAt(i, m4);
+    const hx = x + Math.cos(-a) * 1.15, hz = z + Math.sin(-a) * 1.15, hg = groundM(hx, hz);
+    m4.compose(ps.set(hx, gy + 5.9, hz), q, one); lampHeads.setMatrixAt(i, m4);
+    const dx = groundM(hx + 3, hz) - groundM(hx - 3, hz), dz = groundM(hx, hz + 3) - groundM(hx, hz - 3);
+    tq.setFromUnitVectors(UP, V.set(-dx / 6, 1, -dz / 6).normalize());
+    m4.compose(ps.set(hx, hg + 0.08, hz), tq, one); lampPools.setMatrixAt(i, m4);
   });
   for (const m of [poles, lampHeads, lampPools]) { m.frustumCulled = false; scene.add(m); }
   poles.castShadow = true;
@@ -764,9 +789,10 @@ function buildLamps() {
   tlights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), spots.length * 3);
   spots.forEach((s, i) => {
     q.setFromAxisAngle(V.set(0, 1, 0), -s.a + Math.PI);
-    m4.compose(ps.set(s.x, 0, s.z), q, one); tpoles.setMatrixAt(i, m4);
+    const gy = groundM(s.x, s.z);
+    m4.compose(ps.set(s.x, gy - 0.2, s.z), q, one); tpoles.setMatrixAt(i, m4);
     // las luces miran hacia los coches que llegan
-    for (let k = 0; k < 3; k++) { m4.compose(ps.set(s.x - Math.cos(s.a) * 0.17, 3.72 - k * 0.3, s.z - Math.sin(s.a) * 0.17), q, one); tlights.setMatrixAt(i * 3 + k, m4); }
+    for (let k = 0; k < 3; k++) { m4.compose(ps.set(s.x - Math.cos(s.a) * 0.17, gy + 3.72 - k * 0.3, s.z - Math.sin(s.a) * 0.17), q, one); tlights.setMatrixAt(i * 3 + k, m4); }
   });
   for (const m of [tpoles, tlights]) { m.frustumCulled = false; scene.add(m); }
   tpoles.castShadow = true;
@@ -795,9 +821,9 @@ function buildZones() {
       g.globalAlpha = 1; g.strokeStyle = z.stroke; g.lineWidth = 14; g.setLineDash([46, 30]); g.beginPath(); g.arc(0, 0, 240, 0, TAU); g.stroke();
       g.fillStyle = '#fff'; g.font = 'bold 56px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(z.short, 0, 0);
     });
-    const geo = new THREE.PlaneGeometry(r * 2, r * 2); geo.rotateX(-Math.PI / 2);
+    const geo = terrainGeo(z.x * M, z.y * M, r * 2, r * 2, 24, 24, -0.06);
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3 }));
-    m.position.set(z.x * M, 0.05, z.y * M); m.receiveShadow = true;
+    m.position.set(z.x * M, 0, z.y * M); m.receiveShadow = true;
     scene.add(m);
   }
 }
@@ -845,16 +871,17 @@ function marker(x, y, r, col, h, chevron, chevY) {
   if (!fx.mats[col]) fx.mats[col] = { glow: fx.glowMat(col), solid: new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6) }) };
   const m = fx.mats[col]; m.glow.uniforms.t.value = game.time;
   o.cyl.material = m.glow; o.chev.material = m.solid;
-  o.cyl.visible = r > 0; o.cyl.position.set(x * M, 0, y * M); o.cyl.scale.set(r, h, r);
+  const gy = groundPx(x, y);
+  o.cyl.visible = r > 0; o.cyl.position.set(x * M, gy - 0.2, y * M); o.cyl.scale.set(r, h, r);
   o.chev.visible = !!chevron;
-  o.chev.position.set(x * M, (chevY || h + 1.2) + Math.sin(game.time * 3) * 0.25, y * M); o.chev.rotation.y = game.time * 2;
+  o.chev.position.set(x * M, gy + (chevY || h + 1.2) + Math.sin(game.time * 3) * 0.25, y * M); o.chev.rotation.y = game.time * 2;
 }
 function pickMesh(geo, x, y, hgt, spin) {
   let o = fx.pick[fx.pickUsed];
   if (!o) { o = new THREE.Mesh(geo, fx.pickMat); o.castShadow = true; scene.add(o); fx.pick.push(o); }
   fx.pickUsed++;
   o.geometry = geo; o.visible = true;
-  o.position.set(x * M, hgt + Math.sin(game.time * 3 + x) * 0.12, y * M); o.rotation.y = spin ? game.time * 2 + x : 0;
+  o.position.set(x * M, groundPx(x, y) + hgt + Math.sin(game.time * 3 + x) * 0.12, y * M); o.rotation.y = spin ? game.time * 2 + x : 0;
 }
 
 // ---------------- Coches ----------------
@@ -976,8 +1003,12 @@ function syncCars(dt) {
     o.pf = c.fwd;
     o.roll = lerp(o.roll, clamp(-lat * 0.012, -0.07, 0.07), 1 - Math.exp(-6 * dt));
     o.pitch = lerp(o.pitch, clamp(-acc * 0.006, -0.045, 0.045), 1 - Math.exp(-5 * dt));
-    o.g.position.set(c.x * M, 0, c.y * M);
-    o.g.rotation.set(o.roll, -c.a, o.pitch);
+    // apoyado en el terreno: cabeceo y balanceo según la pendiente bajo las ruedas
+    const hl = c.t.w * M * 0.4, hw = c.t.h * M * 0.45, x = c.x * M, z = c.y * M;
+    const gf = groundM(x + cs * hl, z + sn * hl), gb = groundM(x - cs * hl, z - sn * hl);
+    const gl = groundM(x + sn * hw, z - cs * hw), gr = groundM(x - sn * hw, z + cs * hw);
+    o.g.position.set(x, (gf + gb + gl + gr) / 4, z);
+    o.g.rotation.set(o.roll + Math.atan2(gl - gr, hw * 2), -c.a, o.pitch + Math.atan2(gf - gb, hl * 2));
     if (o.beam) o.beam.visible = env3.night > 0.05 && !!c.driver;
     if (o.sb) {
       const chase = c.ai && c.ai.chase, on = chase && Math.floor(game.time * 8) % 2;
@@ -1035,7 +1066,7 @@ function makePedObj(p, isPlayer) {
   return { root, body, l1, l2, a1, a2 };
 }
 function placePed(o, p, moving, run, aim) {
-  o.root.position.set(p.x * M, 0, p.y * M);
+  o.root.position.set(p.x * M, groundPx(p.x, p.y), p.y * M);
   o.root.rotation.y = -p.a;
   if (p.state === 'down') { o.body.rotation.z = Math.PI / 2; o.body.position.y = 0.16; o.l1.rotation.z = o.l2.rotation.z = o.a1.rotation.z = o.a2.rotation.z = 0; return; }
   o.body.rotation.z = run ? -0.12 : 0;
@@ -1090,7 +1121,8 @@ function syncFx() {
   for (const b of bullets) {
     if (n >= 64) break;
     const l = Math.hypot(b.vx, b.vy) || 1;
-    ta.set([b.x * M, 1.35, b.y * M, (b.x - b.vx / l * 24) * M, 1.35, (b.y - b.vy / l * 24) * M], n * 6); n++;
+    const bx = b.x - b.vx / l * 24, by = b.y - b.vy / l * 24;
+    ta.set([b.x * M, groundPx(b.x, b.y) + 1.35, b.y * M, bx * M, groundPx(bx, by) + 1.35, by * M], n * 6); n++;
   }
   fx.tracers.geometry.setDrawRange(0, n * 2); tp.needsUpdate = true;
   const g = fx.points.geometry, pa = g.attributes.position.array, sa = g.attributes.size.array, ca = g.attributes.rgba.array;
@@ -1102,7 +1134,7 @@ function syncFx() {
     if (p.grow) { h = 0.6 + (1 - life) * 3.5; size = p.size * M * 2 * (1.6 - life) * 1.6; a = life * 0.55; glow = 1; }
     else if (p.drag === 1) { h = 0.8 + (1 - life) * 2.2; size *= 1.4; glow = 4; }
     else if (p.drag === 0) { h = 1.3; size *= 1.5; glow = 6; }
-    pa[k * 3] = p.x * M; pa[k * 3 + 1] = h; pa[k * 3 + 2] = p.y * M;
+    pa[k * 3] = p.x * M; pa[k * 3 + 1] = groundPx(p.x, p.y) + h; pa[k * 3 + 2] = p.y * M;
     sa[k] = size;
     CL.set(p.col); ca[k * 4] = CL.r * glow; ca[k * 4 + 1] = CL.g * glow; ca[k * 4 + 2] = CL.b * glow; ca[k * 4 + 3] = a;
     k++;
@@ -1117,8 +1149,9 @@ function updateCam3(dt) {
   if (game.state === 'menu') {
     cam3.menuA += dt * 0.04;
     const c = PLACES.catedral, a = cam3.menuA;
-    camera3.position.set(c.x * M + Math.cos(a) * 230, 95, c.y * M + 40 + Math.sin(a) * 230);
-    camera3.lookAt(c.x * M, 18, c.y * M + 40);
+    const g0 = groundM(c.x * M, c.y * M + 40);
+    camera3.position.set(c.x * M + Math.cos(a) * 230, g0 + 95, c.y * M + 40 + Math.sin(a) * 230);
+    camera3.lookAt(c.x * M, g0 + 18, c.y * M + 40);
     cam.x = (camera3.position.x + c.x * M) / 2 * PXM; cam.y = (camera3.position.z + c.y * M) / 2 * PXM;
     return;
   }
@@ -1135,7 +1168,7 @@ function updateCam3(dt) {
   const tall = H > W ? 1.4 : 1;
   const want = (car ? 3.2 + L * 0.95 + sp * 0.03 : 3.3) * tall;
   const hgt = car ? 1.1 + L * 0.06 : 1.55;
-  const tx = P.x * M, tz = P.y * M;
+  const tx = P.x * M, tz = P.y * M, gP = cam3.gy = lerp(cam3.gy ?? groundM(tx, tz), groundM(tx, tz), 1 - Math.exp(-12 * dt));
   let allowed = want;
   for (let d = 0.6; d <= want; d += 0.3) {
     if (solidPx((tx - Math.cos(yaw) * d) * PXM, (tz - Math.sin(yaw) * d) * PXM)) { allowed = Math.max(1, d - 0.4); break; }
@@ -1144,10 +1177,12 @@ function updateCam3(dt) {
   const pitch = clamp(cam3.pitch + (car ? 0.04 : 0), -0.25, 0.9);
   const cd = cam3.dist * Math.cos(pitch), ch = hgt + cam3.dist * Math.sin(pitch) + (car ? 0.75 : 0.2);
   const sh = game.shake * 0.02;
-  camera3.position.set(tx - Math.cos(yaw) * cd + (R() - 0.5) * sh, ch + (R() - 0.5) * sh, tz - Math.sin(yaw) * cd + (R() - 0.5) * sh);
+  camera3.position.set(tx - Math.cos(yaw) * cd + (R() - 0.5) * sh, gP + ch + (R() - 0.5) * sh, tz - Math.sin(yaw) * cd + (R() - 0.5) * sh);
   const side = car ? 0 : 0.45;
   camera3.position.x += -Math.sin(yaw) * side; camera3.position.z += Math.cos(yaw) * side;
-  V.set(tx + Math.cos(yaw) * (car ? 6 : 8) - Math.sin(yaw) * side, hgt + (car ? 0.35 : 0.15) - pitch * 2, tz + Math.sin(yaw) * (car ? 6 : 8) + Math.cos(yaw) * side);
+  // que la cámara no se meta bajo la ladera
+  camera3.position.y = Math.max(camera3.position.y, groundM(camera3.position.x, camera3.position.z) + 0.6);
+  V.set(tx + Math.cos(yaw) * (car ? 6 : 8) - Math.sin(yaw) * side, gP + hgt + (car ? 0.35 : 0.15) - pitch * 2, tz + Math.sin(yaw) * (car ? 6 : 8) + Math.cos(yaw) * side);
   camera3.lookAt(V);
   const fov = (H > W ? 66 : 56) + clamp(sp - 15, 0, 45) * 0.3;
   if (Math.abs(camera3.fov - fov) > 0.05) { camera3.fov = lerp(camera3.fov, fov, 1 - Math.exp(-3 * dt)); camera3.updateProjectionMatrix(); }
@@ -1157,7 +1192,7 @@ function updateCam3(dt) {
 // ¿Se ve este punto del mundo (en píxeles 2D) desde la cámara?
 function inView(x, y, pad) {
   if (!renderer) return false;
-  V2.set(x * M, 1, y * M);
+  V2.set(x * M, groundPx(x, y) + 1, y * M);
   const d = V2.distanceTo(camera3.position);
   if (d > 260) return false;
   V2.project(camera3);
@@ -1166,7 +1201,7 @@ function inView(x, y, pad) {
 }
 // Proyección a pantalla para etiquetas del HUD
 function toScreen(x, y, h) {
-  V2.set(x * M, h, y * M).project(camera3);
+  V2.set(x * M, groundPx(x, y) + h, y * M).project(camera3);
   if (V2.z > 1 || V2.z < -1) return null;
   return { x: (V2.x + 1) / 2 * W, y: (1 - V2.y) / 2 * H, z: V2.z };
 }
@@ -1182,8 +1217,9 @@ function render3d(dt) {
   // sombra centrada en el jugador y ajustada a texeles para que no tiemble
   const S = sun.shadow.camera.right * 2 / sun.shadow.mapSize.x;
   const sx = Math.round(fx0 / S) * S, sz = Math.round(fz0 / S) * S;
-  sun.target.position.set(sx, 0, sz);
-  sun.position.set(sx + ld.x * 200, ld.y * 200, sz + ld.z * 200);
+  const sg = groundM(fx0, fz0);
+  sun.target.position.set(sx, sg, sz);
+  sun.position.set(sx + ld.x * 200, sg + ld.y * 200, sz + ld.z * 200);
   wallMat.emissiveIntensity = nt * 1.6;
   shopMat.emissiveIntensity = nt * 0.75;
   poolMat.opacity = nt * 0.32;
@@ -1193,8 +1229,9 @@ function render3d(dt) {
   if (player.car && !player.car.dead && nt > 0.02) {
     const c = player.car, cs = Math.cos(c.a), sn = Math.sin(c.a), L = c.t.w * M / 2;
     headSpot.intensity = 1.6 * nt;
-    headSpot.position.set(c.x * M + cs * L, 0.8, c.y * M + sn * L);
-    headSpot.target.position.set(c.x * M + cs * (L + 14), 0, c.y * M + sn * (L + 14));
+    const hx = c.x * M + cs * L, hz = c.y * M + sn * L, tx = c.x * M + cs * (L + 14), tz = c.y * M + sn * (L + 14);
+    headSpot.position.set(hx, groundM(hx, hz) + 0.8, hz);
+    headSpot.target.position.set(tx, groundM(tx, tz), tz);
   } else headSpot.intensity = 0;
   const cx = camera3.position.x, cz = camera3.position.z, TR = LOWQ ? 380 : 560;
   for (const m of treeGroups) m.visible = Math.hypot(m.userData.c[0] - cx, m.userData.c[1] - cz) < TR + 362;
@@ -1203,6 +1240,6 @@ function render3d(dt) {
   syncPeds();
   syncFx();
   scene.getObjectByName('sky').position.copy(camera3.position);
-  mountains.position.set(camera3.position.x, 0, camera3.position.z);
+  mountains.position.set(camera3.position.x, 30, camera3.position.z);
   renderFrame();
 }

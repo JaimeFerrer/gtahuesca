@@ -53,6 +53,8 @@ function carPhysics(c, thr, steer, hb, dt) {
     if (fwd > 20) fwd += t.acc * 1.7 * thr * dt;
     else fwd += t.acc * 0.6 * thr * dt;
   }
+  // la gravedad empuja cuesta abajo (cuando el coche está en marcha)
+  if (thr || Math.abs(fwd) > 4) fwd -= 9.8 * PXM * 0.75 * slopeAt(c.x, c.y, cs, sn) * dt;
   if (fwd > maxF) fwd = lerp(fwd, maxF, 1 - Math.exp(-3 * dt));
   if (fwd < -maxF * 0.35) fwd = -maxF * 0.35;
   fwd *= Math.exp(-(thr === 0 ? 0.16 : 0.03) * dt);
