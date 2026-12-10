@@ -46,6 +46,7 @@ En móvil aparecen un joystick y botones táctiles (disparo, subir/bajar, saltar
 - **Talleres (T)**: el Pinta y Pinta y varios talleres mecánicos reales reparan el coche, lo pintan y te quitan las estrellas por 100 €.
 - **Casa de Nacho (C)**: en el Casco Antiguo. Entrar guarda la partida (misiones, dinero, armas, munición y hora) y te cura.
 - **Pedir en los locales**: delante de un bar, cafetería, restaurante, panadería, pastelería, farmacia, hotel, tienda de ropa, peluquería o tienda de deportes real, pulsa F para pedir: una caña y una tapa, un café con trenza de Huesca, el menú del día, un pastel ruso, un botiquín… Cuestan dinero y te curan. La ropa nueva te quita una estrella.
+- **Fútbol en El Alcoraz**: en la puerta del estadio (F en el mapa) pulsa F para jugar un partido de 11 contra 11, Azulgranas contra Visitantes, con cámara de televisión. 90 minutos en 4 reales. WASD para moverte, Mayús para correr, E para pasar, Espacio o clic para tirar (o hacer una entrada sin balón) y Q para cambiar de jugador; con mando, ✕ pase, ○ tiro, □ cambio y R1 correr. Cada gol da 50 € y ganar, 300 €.
 - **Menú**: continuar o empezar de cero, lista de misiones, controles y ajustes (calidad gráfica, sensibilidad del ratón y volumen).
 
 ## La ciudad
@@ -107,6 +108,7 @@ También hay tráfico con IA, peatones, policía que te persigue por la red de c
 | `src/render.js` | Pintado del suelo (texturas del terreno y minimapa) |
 | `src/render3d.js` | Escena 3D: edificios, árboles, farolas, coches, peatones, cielo, luz y cámara |
 | `src/extras.js` | Armas, locales, talleres, casa, helicóptero, mando, vistas y menú |
+| `src/futbol.js` | Partido de fútbol en El Alcoraz: estadio, IA de los equipos y balón |
 | `src/main.js` | Bucle principal, controles, HUD y minimapa |
 | `vendor/three.min.js` | Three.js r149 (licencia MIT) |
 | `src/audio.js` | Sonido sintetizado con WebAudio |

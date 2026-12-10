@@ -1285,9 +1285,9 @@ const pedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0
 const pedGeoCache = new Map(), pedObjs = new Map(), limbCache = new Map();
 const PANTS = ['#2b3a55', '#1d1f24', '#3d4a63', '#6b6353', '#2d2d2f', '#4e5a6a', '#8a7c63'];
 const caps = (r, len, seg) => new THREE.CapsuleGeometry(r, len, 4, seg || 8);
-const pantsOf = (p) => (p.cop ? '#14213d' : PANTS[(p.hair.length + p.col.charCodeAt(3) + p.skin.charCodeAt(2)) % PANTS.length]);
+const pantsOf = (p) => p.pants || (p.cop ? '#14213d' : PANTS[(p.hair.length + p.col.charCodeAt(3) + p.skin.charCodeAt(2)) % PANTS.length]);
 function pedGeo(p, isPlayer) {
-  const key = p.col + p.skin + p.hair + (p.cop ? 'c' : '') + (p.fiesta ? 'f' : '') + (isPlayer ? 'p' : '');
+  const key = p.col + p.skin + p.hair + (p.pants || '') + (p.cop ? 'c' : '') + (p.fiesta ? 'f' : '') + (isPlayer ? 'p' : '');
   let g = pedGeoCache.get(key); if (g) return g;
   const K = partsKit(), sc = (x, y, z) => new THREE.Matrix4().makeScale(x, y, z);
   // tronco ensanchado en los hombros, cadera, cuello, cabeza y pelo

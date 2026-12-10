@@ -114,6 +114,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px 
           <span><b>2</b> sirena en el coche patrulla</span>
           <span><b>Helicóptero</b>: Espacio sube, Mayús o C baja</span>
           <span><b>M</b> mapa · <b>N</b> sonido · <b>P</b> pausa</span>
+          <span><b>Fútbol</b> (puerta de El Alcoraz): E pasar, Espacio tirar, Q cambiar</span>
           <span><b>Mando PlayStation</b>: R2/L2, ✕ △ □ ○, L1/R1, R3</span>
         </div>
         <p class="tkeys">Joystick para andar y conducir. Arrastra en la pantalla para mirar. Botón rojo: disparar o freno de mano. Subir/Bajar para robar coches y pedir en los locales.</p>
@@ -127,7 +128,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px 
       </div>
       <div class="panel" id="p-about" hidden>
         <p>Huesca a escala real, calle a calle, con los datos de OpenStreetMap: edificios con su altura, 1.000 negocios con su nombre, vallas, la muralla y el relieve real del terreno (SRTM).</p>
-        <p><b>Talleres (T)</b>: reparan el coche y te quitan las estrellas por 100 €. <b>Casa de Nacho (C)</b>: guarda la partida y te cura. <b>Helipuerto (H)</b>: hay un helicóptero en el Hospital San Jorge. Las armas están repartidas por la ciudad.</p>
+        <p><b>Talleres (T)</b>: reparan el coche y te quitan las estrellas por 100 €. <b>Casa de Nacho (C)</b>: guarda la partida y te cura. <b>Helipuerto (H)</b>: hay un helicóptero en el Hospital San Jorge. <b>Fútbol</b>: en la puerta de El Alcoraz puedes jugar un partido de 11 contra 11. Las armas están repartidas por la ciudad.</p>
         <p class="osm">Mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL). Relieve: Terrarium (Mapzen/AWS), datos SRTM. Juego sin ánimo de lucro, hecho con Three.js.</p>
       </div>
     </div>
@@ -138,7 +139,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px 
   <div class="card"><div class="inner">
     <h2>Pausa</h2>
     <p class="lead" style="margin-inline:auto">Sigue el punto amarillo para la siguiente misión. Con estrellas, cualquier taller (T) te deja limpio por 100 €. En casa (C) se guarda la partida.</p>
-    <button id="resume">Seguir</button>
+    <div class="row" style="justify-content:center"><button id="resume">Seguir</button><button id="leave" class="ghost" hidden>Salir del partido</button></div>
   </div></div>
 </div>
 
@@ -166,6 +167,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px 
 <script src="src/render.js"></script>
 <script src="src/render3d.js"></script>
 <script src="src/extras.js"></script>
+<script src="src/futbol.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

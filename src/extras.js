@@ -109,7 +109,10 @@ function refreshPlayerLook() { if (typeof playerObj !== 'undefined' && playerObj
 
 // Subir o bajar, o pedir si estás en la puerta de un local
 function interact() {
+  if (game.state === 'match') { humanPass(); return; }
   if (game.state !== 'play' || player.dead || player.busted) return;
+  const fz = matchZone();
+  if (player.onFoot && fz && inZone(player, fz)) { startMatch(); return; }
   const s = player.onFoot ? nearestShop() : null;
   if (s) {
     // si hay un vehículo justo al lado, tiene prioridad
