@@ -7,6 +7,7 @@ const cars = [], peds = [], bullets = [], parts = [], pickups = [], bombs = [];
 const CAR_TYPES = {
   compacto: { w: 33, h: 14.4, max: 335, acc: 62, r: 5.1, hp: 100, m: 1, cols: ['#c9c9c6', '#1f1f22', '#e9e7e1', '#8a1c1c', '#2b4f8a', '#6d7378', '#3d5b3b', '#b23a24', '#d7d3c7'] },
   berlina: { w: 38, h: 14.8, max: 390, acc: 70, r: 5.6, hp: 120, m: 1.2, cols: ['#1c2330', '#7c8187', '#c8cacc', '#5a1518', '#0f3d44', '#efeeea', '#2a2a2c'] },
+  todoterreno: { w: 36.8, h: 15.2, max: 360, acc: 64, r: 5.7, hp: 140, m: 1.5, cols: ['#2a2a2c', '#e9e7e1', '#6d7378', '#3d4a3b', '#1c2a44', '#7a5a3a'] },
   deportivo: { w: 36, h: 15.6, max: 530, acc: 105, r: 5.4, hp: 90, m: 1, cols: ['#f2c200', '#c8161a', '#ff6a00', '#1f7ad0', '#e8e8e8'] },
   furgoneta: { w: 41, h: 16, max: 310, acc: 50, r: 6, hp: 160, m: 1.6, cols: ['#f2f2f0', '#d9d4c8', '#3f5f8f', '#2f4f35'] },
   taxi: { w: 38, h: 14.8, max: 380, acc: 66, r: 5.6, hp: 110, m: 1.2, cols: ['#f4f4f1'] },
@@ -20,7 +21,7 @@ const CAR_TYPES = {
   // helicóptero sanitario de 11,5 m (solo en el helipuerto del Hospital San Jorge)
   heli: { w: 92, h: 22, max: 420, acc: 95, r: 4, hp: 240, m: 3, air: true, cols: ['#eef0f2'] },
 };
-const TRAFFIC_MIX = [['compacto', 28], ['berlina', 22], ['furgoneta', 11], ['taxi', 8], ['deportivo', 5], ['bus', 4], ['tractor', 4], ['policia', 4], ['moto', 6], ['scooter', 5], ['bici', 3]];
+const TRAFFIC_MIX = [['compacto', 24], ['berlina', 18], ['todoterreno', 8], ['furgoneta', 11], ['taxi', 8], ['deportivo', 5], ['bus', 4], ['tractor', 4], ['policia', 4], ['moto', 6], ['scooter', 5], ['bici', 3]];
 function pickType() {
   let s = R() * 100;
   for (const [t, w] of TRAFFIC_MIX) { s -= w; if (s <= 0) return t; }
@@ -414,7 +415,7 @@ function spawnParkedCar(cam, anywhere) {
     const d = dist(x, y, cam.x, cam.y);
     if (!anywhere && (d < 300 || onScreen(x, y, 60))) continue;
     if (tileAtPx(x, y) !== ROAD || cars.some((o) => dist(o.x, o.y, x, y) < 48)) continue;
-    const type = pick(['compacto', 'compacto', 'berlina', 'berlina', 'furgoneta', 'compacto', 'berlina', 'deportivo', 'moto', 'scooter']);
+    const type = pick(['compacto', 'compacto', 'berlina', 'berlina', 'todoterreno', 'furgoneta', 'compacto', 'berlina', 'deportivo', 'moto', 'scooter']);
     const c = makeCar(type, x, y, Math.atan2(e.dy, e.dx) + (side < 0 && !e.ow ? Math.PI : 0));
     c.parked = true;
     return c;

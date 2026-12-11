@@ -253,6 +253,135 @@ const MON_BUILD = {
     K.box(0.12, 1.6, 0.6, D / 2 + 0.05, 8, 0, '#2a2118');
     return 15;
   },
+  // Plaza de Toros: coso redondo de ladrillo con arcos, tendidos, gradas y ruedo de arena
+  toros(K, D, S) {
+    const R = Math.min(D, S) / 2 - 0.5, br = '#c98a5e', br2 = '#a86a44', wt = '#efe6d2', N = 40;
+    const ring = (r0, r1, h, y, col) => { const g = new THREE.RingGeometry(r0, r1, N * 2); g.rotateX(-Math.PI / 2); K.geo(g, col, tr(0, y + h, 0)); };
+    const outer = new THREE.CylinderGeometry(R, R, 12, N * 2, 1, true); K.geo(outer, br, tr(0, 6, 0));
+    const inner = new THREE.CylinderGeometry(R - 9, R - 9, 3, N * 2, 1, true); inner.scale(-1, 1, 1); K.geo(inner, '#8a2b22', tr(0, 1.5, 0));
+    for (let i = 0; i < N; i++) {
+      const a = i / N * TAU, cx = Math.cos(a) * (R + 0.05), cz = Math.sin(a) * (R + 0.05), w = TAU * R / N * 0.55;
+      for (const [y, h] of [[1.2, 4.2], [7, 3.4]]) {
+        const g = new THREE.BoxGeometry(0.15, h - w / 2, w); g.rotateY(-a); K.geo(g, '#3a2a20', tr(cx, y + (h - w / 2) / 2, cz));
+        const c = new THREE.CircleGeometry(w / 2, 10, -Math.PI / 2, Math.PI); c.rotateY(Math.PI / 2 - a); K.geo(c, '#3a2a20', tr(cx * 1.001, y + h - w / 2, cz * 1.001));
+      }
+      const pil = new THREE.BoxGeometry(0.5, 12, 0.6); pil.rotateY(-a); const a2 = a + Math.PI / N; K.geo(pil, br2, tr(Math.cos(a2) * (R + 0.2), 6, Math.sin(a2) * (R + 0.2)));
+    }
+    for (const y of [0.6, 6.2, 11.6]) { const t = new THREE.TorusGeometry(R + 0.15, 0.25, 4, N * 2); t.rotateX(Math.PI / 2); K.geo(t, wt, tr(0, y, 0)); }
+    // gradas escalonadas hacia el ruedo
+    for (let k = 0; k < 8; k++) ring(R - 9 + k * 1.05, R - 0.3, 0, 3 + k * 0.9, k % 2 ? '#9b9188' : '#b3a99e');
+    for (let k = 0; k < 8; k++) { const g = new THREE.CylinderGeometry(R - 9 + k * 1.05, R - 9 + k * 1.05, 0.9, N * 2, 1, true); g.scale(-1, 1, 1); K.geo(g, '#8f857a', tr(0, 3 + k * 0.9 - 0.45, 0)); }
+    ring(R - 9, R - 8, 1.6, 1.4, '#8a2b22');
+    const arena = new THREE.CircleGeometry(R - 9, N * 2); arena.rotateX(-Math.PI / 2); K.geo(arena, '#d8b47a', tr(0, 0.2, 0));
+    ring(R - 0.3, R + 0.3, 0, 12, br2);
+    // puerta grande
+    archFront(K, R + 0.2, 0, 0, 4, 6, '#2a1d14', 0);
+    K.box(0.6, 8, 7, R + 0.3, 4, 0, wt); archFront(K, R + 0.65, 0, 0, 4, 6, '#2a1d14', 0);
+    return 12;
+  },
+  // Palacio de Villahermosa: palacio aragonés renacentista de piedra y ladrillo, con galería de arquillos y alero volado
+  villahermosa(K, D, S) {
+    const st = '#cdb48a', br = '#c08a62', win = '#2e2a26';
+    K.box(D, 5, S, 0, 2.5, 0, st);
+    K.box(D, 11, S, 0, 10.5, 0, br);
+    K.box(D + 0.3, 0.4, S + 0.3, 0, 5, 0, st);
+    for (const [dir, ax, len] of [[1, D / 2, S], [-1, -D / 2, S]]) {
+      windowsX(K, ax, -len / 2 + 2, len / 2 - 2, [8.2], 1.4, 2.6, 4, win, 2, dir);
+      for (let z = -len / 2 + 2.4; z <= len / 2 - 2.4; z += 4) { K.box(0.7, 0.15, 2.2, ax + dir * 0.35, 6.85, z, '#2b2b2b'); K.box(0.2, 0.3, 2.0, ax + dir * 0.1, 9.75, z, st); }
+      for (let z = -len / 2 + 1.1; z <= len / 2 - 1.1; z += 1.5) archFront(K, ax + dir * 0.02, 13.2, z, 0.9, 1.9, win, 0);
+    }
+    windowsZ(K, S / 2 + 0.02, -D / 2 + 2, D / 2 - 2, [8.2], 1.4, 2.6, 4, win, 2, 1);
+    windowsZ(K, -S / 2 - 0.02, -D / 2 + 2, D / 2 - 2, [8.2], 1.4, 2.6, 4, win, 2, -1);
+    // portada de dovelas con escudo
+    archFront(K, D / 2 + 0.03, 0, 0, 3.2, 4.6, '#3a2a1c', 0);
+    for (let i = 0; i < 9; i++) { const a = Math.PI * i / 8, r = 2.1; K.box(0.3, 0.45, 0.5, D / 2 + 0.1, 3 + Math.sin(a) * r, Math.cos(a) * r, st); }
+    K.box(0.3, 1.4, 1.1, D / 2 + 0.15, 6.2, 0, '#a88a5c');
+    // alero de madera volado
+    K.box(D + 2.4, 0.5, S + 2.4, 0, 16.1, 0, '#5a3a22');
+    for (let z = -S / 2; z <= S / 2; z += 0.9) K.box(1.2, 0.3, 0.18, D / 2 + 0.6, 15.7, z, '#4a2f1b');
+    hipRoof(K, D + 2.4, S + 2.4, 3.6, 0, 16.3, 0, '#9a5a3a');
+    return 20;
+  },
+  // Diputación Provincial: edificio institucional de principios del XX, con escalinata, columnas y frontón
+  diputacion(K, D, S) {
+    const w = '#e4d6b8', d2 = '#c7b48c', win = '#2b3036';
+    K.box(D, 16, S, 0, 8, 0, w);
+    K.box(D + 0.4, 1.2, S + 0.4, 0, 0.6, 0, d2);
+    for (const y of [5.2, 10.4, 15.6]) K.box(D + 0.4, 0.4, S + 0.4, 0, y, 0, d2);
+    for (const [dir, ax] of [[1, D / 2], [-1, -D / 2]]) windowsX(K, ax, -S / 2 + 2, S / 2 - 2, [3, 7.8, 13], 1.4, 2.6, 3.2, win, 2, dir);
+    windowsZ(K, S / 2 + 0.02, -D / 2 + 2, D / 2 - 2, [3, 7.8, 13], 1.4, 2.6, 3.2, win, 2, 1);
+    windowsZ(K, -S / 2 - 0.02, -D / 2 + 2, D / 2 - 2, [3, 7.8, 13], 1.4, 2.6, 3.2, win, 2, -1);
+    // pórtico central
+    const pw = Math.min(16, S * 0.4);
+    K.box(3, 1.6, pw + 3, D / 2 + 1.5, 0.8, 0, d2);
+    for (let i = 0; i < 5; i++) K.box(0.6, 0.3, pw + 4 + i * 0.6, D / 2 + 3.1 + i * 0.3, 0.15 + i * 0.3, 0, d2);
+    for (let z = -pw / 2; z <= pw / 2 + 0.01; z += pw / 3) K.cyl(0.45, 9.6, D / 2 + 2.4, 6.4, z, '#efe5cc', 14);
+    K.box(3.2, 1.2, pw + 2, D / 2 + 1.6, 11.8, 0, d2);
+    prismX(K, [[-pw / 2 - 1, 0], [pw / 2 + 1, 0], [0, 3]], 3.2, D / 2 + 1.6, 12.4, 0, w);
+    K.box(0.2, 1, 5, D / 2 + 3.25, 11.8, 0, '#3a3a3a');
+    K.box(0.15, 0.5, 4.4, D / 2 + 3.35, 11.8, 0, '#e9c46a', 1);
+    for (let z = -S / 2 + 0.6; z <= S / 2 - 0.6; z += 1.2) K.box(0.3, 1, 0.3, D / 2 - 0.2, 16.5, z, d2);
+    return 18;
+  },
+  // Museo de Huesca (antigua Universidad Sertoriana): el patio octogonal y el Palacio de los Reyes de Aragón
+  museo(K, D, S) {
+    const st = '#d2bb92', br = '#c08a62', roof = '#9a5a3a', R = Math.min(D, S) / 2 - 1;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + TAU / 16, L = 2 * R * Math.sin(Math.PI / 8) * 1.02, x = Math.cos(a) * R * 0.92, z = Math.sin(a) * R * 0.92;
+      const wing = new THREE.BoxGeometry(9, 13, L); wing.rotateY(-a); K.geo(wing, i % 2 ? br : st, tr(x, 6.5, z));
+      const rf = new THREE.BoxGeometry(10, 0.5, L + 0.6); rf.rotateY(-a); K.geo(rf, '#5a3a22', tr(x, 13.2, z));
+      const r2 = new THREE.BoxGeometry(10.4, 0.6, L + 0.8); r2.rotateY(-a); K.geo(r2, roof, tr(x, 13.7, z));
+      // ventanas en la cara exterior y galería en la interior
+      for (const t of [-0.3, 0, 0.3]) { const wx = x + Math.cos(a) * 4.55, wz = z + Math.sin(a) * 4.55, tx = -Math.sin(a) * L * t, tz = Math.cos(a) * L * t; const wg = new THREE.BoxGeometry(0.15, 2.4, 1.3); wg.rotateY(-a); K.geo(wg, '#2e2a26', tr(wx + tx, 8.5, wz + tz), 2); }
+      for (const t of [-0.33, -0.11, 0.11, 0.33]) { const ix = x - Math.cos(a) * 4.55, iz = z - Math.sin(a) * 4.55, tx = -Math.sin(a) * L * t, tz = Math.cos(a) * L * t; const ag = new THREE.BoxGeometry(0.15, 3.2, 1.6); ag.rotateY(-a); K.geo(ag, '#3a2a1c', tr(ix + tx, 1.6, iz + tz)); }
+    }
+    const pat = new THREE.CircleGeometry(R - 5, 8); pat.rotateX(-Math.PI / 2); pat.rotateY(TAU / 16); K.geo(pat, '#cbbd9e', tr(0, 0.1, 0));
+    archFront(K, R * 0.92 + 4.6, 0, 0, 3, 5, '#3a2a1c', 0);
+    K.box(0.4, 1.6, 1.4, R * 0.92 + 4.7, 6.2, 0, '#a88a5c');
+    return 17;
+  },
+  // Iglesia de ladrillo con espadaña o torre (Santo Domingo, Santa Clara, San Miguel, Seminario)
+  iglesia(K, D, S) {
+    const br = '#bd8058', br2 = '#9c5c3b', roof = '#8a4e34', h = Math.min(16, 9 + D * 0.12), nw = Math.min(S, 18);
+    K.box(D, h, nw, 0, h / 2, 0, br);
+    gable(K, D, nw, Math.min(5, nw * 0.3), 0, h, 0, roof);
+    if (S > nw + 2) for (const sd of [-1, 1]) { const w2 = (S - nw) / 2; K.box(D * 0.9, h * 0.7, w2, -D * 0.04, h * 0.35, sd * (nw / 2 + w2 / 2), '#c99a72'); K.box(D * 0.9 + 0.6, 0.4, w2 + 0.6, -D * 0.04, h * 0.7 + 0.2, sd * (nw / 2 + w2 / 2), roof); }
+    K.box(0.8, h + 3, nw, D / 2, (h + 3) / 2, 0, br);
+    prismX(K, [[-nw / 2, 0], [nw / 2, 0], [0, 3.5]], 0.8, D / 2, h + 3, 0, br);
+    K.box(0.4, 7, 4.8, D / 2 + 0.5, 3.5, 0, '#d9c29a');
+    archFront(K, D / 2 + 0.75, 0, 0, 2.6, 4.6, '#3a2a1c', 0);
+    const ros = new THREE.CylinderGeometry(1.2, 1.2, 0.2, 16); ros.rotateZ(Math.PI / 2); K.geo(ros, '#e8a548', tr(D / 2 + 0.45, h - 1, 0), 1);
+    windowsZ(K, nw / 2 + 0.02, -D / 2 + 3, D / 2 - 3, [h - 4], 1.2, 2.6, 5, '#2a2118', 1, 1);
+    windowsZ(K, -nw / 2 - 0.02, -D / 2 + 3, D / 2 - 3, [h - 4], 1.2, 2.6, 5, '#2a2118', 1, -1);
+    // torre de ladrillo en la cabecera
+    const tx = -D / 2 + 3, tz = -nw / 2 + 3, th = h + 12;
+    K.box(5.6, th, 5.6, tx, th / 2, tz, br);
+    for (let y = 6; y < th; y += 6) K.box(5.9, 0.35, 5.9, tx, y, tz, br2);
+    for (const [x, z] of [[2.82, 0], [-2.82, 0], [0, 2.82], [0, -2.82]]) K.box(x ? 0.1 : 1.4, 3, x ? 1.4 : 0.1, tx + x, th - 2.5, tz + z, '#2a2118');
+    hipRoof(K, 6, 6, 3, tx, th, tz, roof);
+    return th + 3;
+  },
+  // Estación Intermodal: marquesina blanca ondulada sobre vestíbulo acristalado
+  estacion(K, D, S) {
+    K.box(D * 0.9, 7, S * 0.8, 0, 3.5, 0, '#cfd8de', 2);
+    for (let x = -D * 0.45; x <= D * 0.45; x += 3) K.box(0.15, 7, S * 0.8 + 0.05, x, 3.5, 0, '#e8ecee');
+    K.box(D * 0.9 + 0.1, 0.4, S * 0.8 + 0.1, 0, 7.2, 0, '#e8ecee');
+    for (let i = 0; i < 6; i++) { const x = -D / 2 + D * (i + 0.5) / 6, g = new THREE.CylinderGeometry(D / 12 + 0.3, D / 12 + 0.3, S + 4, 16, 1, true, -Math.PI / 2, Math.PI); g.rotateX(Math.PI / 2); g.scale(1, 0.45, 1); K.geo(g, '#f2f4f5', tr(x, 8.8, 0)); }
+    for (let x = -D / 2 + 2; x <= D / 2 - 2; x += 8) for (const z of [-S / 2 - 1, S / 2 + 1]) K.cyl(0.25, 9, x, 4.5, z, '#e8ecee', 8);
+    K.box(0.3, 1.2, 14, D * 0.45 + 0.2, 8.2, 0, '#1f4f9a'); K.box(0.32, 0.6, 12, D * 0.45 + 0.25, 8.2, 0, '#f2f4f5', 1);
+    return 11;
+  },
+  // Kiosco de la música del Parque Miguel Servet: templete octogonal de hierro con cubierta de zinc
+  kiosco(K, D, S) {
+    const R = Math.min(D, S) / 2 - 0.3;
+    K.cyl(R, 1.6, 0, 0.8, 0, '#d6c8aa', 8);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; K.cyl(0.12, 4.2, Math.cos(a) * (R - 0.4), 3.7, Math.sin(a) * (R - 0.4), '#2f4a3a', 8); K.box(0.06, 0.5, 2 * R * Math.sin(Math.PI / 8), Math.cos(a + TAU / 16) * (R - 0.45), 2.0, Math.sin(a + TAU / 16) * (R - 0.45), '#2f4a3a'); }
+    const rf = new THREE.ConeGeometry(R + 0.6, 2.4, 8, 1); rf.rotateY(TAU / 16); K.geo(rf, '#7f8a8c', tr(0, 7, 0));
+    K.cyl(R + 0.6, 0.25, 0, 5.8, 0, '#2f4a3a', 8);
+    K.cyl(0.25, 1.2, 0, 8.6, 0, '#7f8a8c', 8);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; K.geo(new THREE.SphereGeometry(0.1, 6, 4), '#ffd98a', tr(Math.cos(a) * R, 5.6, Math.sin(a) * R), 1); }
+    return 9;
+  },
 };
 
 // Lugares: nombre del punto de interés, modelo y hacia dónde mira la fachada principal
@@ -264,6 +393,16 @@ const MON_LIST = [
   ['Edificio del Círculo Oscense', 'circulo', 'Plaza de Navarra'],
   ['Teatro Olimpia', 'olimpia', null],
   ['Torreón del Amparo', 'torreon', null],
+  ['Plaza de Toros de Huesca', 'toros', null],
+  ['Palacio de Villahermosa', 'villahermosa', null],
+  ['Diputación Provincial de Huesca', 'diputacion', null],
+  ['Museo Arqueológico Provincial de Huesca', 'museo', 'Plaza de la Universidad'],
+  ['Iglesia de Santo Domingo y San Martín', 'iglesia', 'Plaza de Santo Domingo'],
+  ['Real Monasterio de Santa Clara', 'iglesia', 'Plaza de Santa Clara'],
+  ['Iglesia y Convento de San Miguel', 'iglesia', null],
+  ['Seminario Conciliar de la Santa Cruz', 'iglesia', null],
+  ['Estación Intermodal de Huesca', 'estacion', null],
+  ['Kiosco Maestro Sampériz', 'kiosco', null],
 ];
 function claimMonuments() {
   for (const [poi, kind, faceName] of MON_LIST) {
@@ -294,11 +433,53 @@ function buildMonuments() {
   buildPorticoes();
   buildPajaritas();
   buildFountain();
+  buildWallTowers();
 }
 function updateMonuments() {
   if (!monGlow) return;
   const nt = env3.night;
   monGlow.color.setScalar(0.22 + nt * 1.5);
+  // surtidores de la fuente: el agua late y se mece
+  if (fountainJets) {
+    const t = game.time;
+    fountainJets.children.forEach((j, i) => {
+      const k = 1 + Math.sin(t * 5 + i * 1.7) * 0.08 + Math.sin(t * 13 + i) * 0.04;
+      if (i === 0) j.scale.set(1, k * 1.05, 1); else j.scale.set(0.6, 0.7 * k, 0.6);
+    });
+    fountainJets.rotation.y = Math.sin(t * 0.3) * 0.05;
+  }
+}
+
+// Torreones de la muralla: torres cuadradas almenadas en los quiebros y cada ~35 m de los tramos que quedan
+function buildWallTowers() {
+  const K = partsKit(), st = '#b59a74', s2 = '#9c8160';
+  for (const f of fences) {
+    if (f.type !== 2) continue;
+    const pts = []; for (let i = 0; i < f.pts.length; i += 2) pts.push([f.pts[i] * M, f.pts[i + 1] * M]);
+    let acc = 35;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i], prev = pts[i - 1], next = pts[i + 1];
+      const seg = prev ? Math.hypot(x - prev[0], z - prev[1]) : 0; acc += seg;
+      const turn = prev && next ? Math.abs(Math.atan2(next[1] - z, next[0] - x) - Math.atan2(z - prev[1], x - prev[0])) : 0;
+      if (acc < 30 && !(turn > 0.5 && acc > 12)) continue;
+      acc = 0;
+      // no tapar un torreón ya modelado
+      if (MONUMENTS.some(m => m.kind === 'torreon' && dist(x * PXM, z * PXM, (m.b.bb[0] + m.b.bb[2]) / 2, (m.b.bb[1] + m.b.bb[3]) / 2) < 15 * PXM)) continue;
+      const g = groundM(x, z), d = next || prev, a = Math.atan2(d[1] - z, d[0] - x), W = 4.4, H = 10.5;
+      const T = new THREE.Matrix4().makeRotationY(-a).premultiply(tr(x, g, z));
+      const add = (geo, c) => K.geo(geo, c, T.clone().multiply(new THREE.Matrix4()));
+      add(new THREE.BoxGeometry(W, H + 1, W).translate(0, (H + 1) / 2 - 1, 0), st);
+      for (let y = 1.5; y < H; y += 1.1) add(new THREE.BoxGeometry(W + 0.04, 0.05, W + 0.04).translate(0, y, 0), s2);
+      add(new THREE.BoxGeometry(W + 0.4, 0.4, W + 0.4).translate(0, H, 0), s2);
+      for (let q = 0; q < 4; q++) for (const t of [-1.5, 0, 1.5]) {
+        const ca = Math.cos(q * Math.PI / 2), sa = Math.sin(q * Math.PI / 2), ex = ca * (W / 2 - 0.2) - sa * t, ez = sa * (W / 2 - 0.2) + ca * t;
+        add(new THREE.BoxGeometry(0.7, 1.1, 0.7).translate(ex, H + 0.75, ez), st);
+      }
+      add(new THREE.BoxGeometry(0.1, 1.4, 0.4).translate(W / 2 + 0.02, H - 3, 0), '#2a2118');
+    }
+  }
+  if (!K.P.length) return;
+  const m = new THREE.Mesh(mergeParts(K.P), [monStone]); m.castShadow = m.receiveShadow = true; scene.add(m);
 }
 
 // Soportales de la Plaza de López Allué: arcos en los bajos de las casas que dan a la plaza

@@ -121,7 +121,7 @@ function startMatch() {
   for (let t = 0; t < 2; t++) FORMATION.forEach(([u, v, role], i) => {
     const kit = KITS[t], gk = role === 'GK';
     const p = { team: t, n: i, gk, u, v, x: 0, y: 0, vx: 0, vy: 0, a: t === 0 ? 0 : Math.PI, anim: R() * 5, kickCd: 0, tackleCd: 0, holdT: 0,
-      col: gk ? kit.gk : kit.shirt, pants: kit.pants, skin: pick(SKIN), hair: pick(HAIR), state: 'walk' };
+      col: gk ? kit.gk : kit.shirt, pants: kit.pants, skin: pick(SKIN), hair: pick(HAIR), state: 'walk', style: { hair: R() < 0.2 ? 5 : 0, skirt: false, jacket: false, bag: -1, cap: false, glasses: false, beard: R() < 0.3, hgt: 0.96 + R() * 0.08, wide: 1 } };
     p.obj = makePedObj(p, false); mScene.add(p.obj.root);
     match.players.push(p);
   });
@@ -436,7 +436,7 @@ function renderMatch(dt) {
   for (const p of M.players) {
     placePed(p.obj, { x: p.x * PXM, y: p.y * PXM, a: p.a, anim: p.anim, state: 'walk' }, Math.hypot(p.vx, p.vy) > 0.5, Math.hypot(p.vx, p.vy) > 7, false);
     p.obj.root.position.set(p.x, 0, p.y);
-    if (p.gk && B.owner === p) { p.obj.a1.rotation.z = p.obj.a2.rotation.z = 1.3; }
+    if (p.gk && B.owner === p) { p.obj.a1.rotation.z = p.obj.a2.rotation.z = 1.3; p.obj.f1.rotation.z = p.obj.f2.rotation.z = 0.3; }
   }
   mBall.position.set(B.x, B.z, B.y); mBall.rotation.set(B.rz, 0, -B.rx);
   if (M.ctl) { mRing.visible = true; mRing.position.set(M.ctl.x, 0.03, M.ctl.y); }

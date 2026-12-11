@@ -1033,12 +1033,14 @@ const SHAPES = {
   berlina: { hf: 0.25, tf: 0.19, rh: 1.45, bh: 0.9, gc: 0.2, wr: 0.33, wb: 0.85 },
   taxi: { hf: 0.25, tf: 0.19, rh: 1.45, bh: 0.9, gc: 0.2, wr: 0.33, wb: 0.85 },
   policia: { hf: 0.25, tf: 0.17, rh: 1.48, bh: 0.92, gc: 0.2, wr: 0.33, wb: 0.85 },
+  todoterreno: { hf: 0.2, tf: 0.05, rh: 1.74, bh: 1.08, gc: 0.33, wr: 0.38, wb: 0.8, hatch: true, suv: true },
   deportivo: { hf: 0.33, tf: 0.15, rh: 1.2, bh: 0.78, gc: 0.12, wr: 0.34, wb: 0.85 },
 };
 function wheelParts(K, x, z, r, w) {
   K.cyl(r, w, x, r, z, '#121212', 18, 'z', 3);
   K.cyl(r * 0.62, w + 0.015, x, r, z, '#b9bdc3', 12, 'z', 0);
   K.cyl(r * 0.22, w + 0.03, x, r, z, '#55595e', 8, 'z', 0);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; K.box(0.045, 0.045, w + 0.022, x + Math.cos(a) * r * 0.36, r + Math.sin(a) * r * 0.36, z, '#8d9196', 0); }
 }
 function sedanParts(K, L, Wd, s, body) {
   const { hf, tf, rh, bh, gc, wr, wb } = s;
@@ -1061,10 +1063,28 @@ function sedanParts(K, L, Wd, s, body) {
     K.box(0.18, 0.1, 0.16, L / 2 - L * hf - 0.12, bh + 0.1, sd * (Wd / 2 + 0.07), body, 0);
   }
   K.box(0.05, 0.16, Wd * 0.42, L / 2 + 0.005, gc + 0.32, 0, '#17181a', 3);
+  for (let i = 0; i < 3; i++) K.box(0.02, 0.018, Wd * 0.4, L / 2 + 0.03, gc + 0.27 + i * 0.05, 0, '#c9ccd0', 0); // lamas de la calandra
+  // juntas de las puertas, tiradores, moldura de las ventanillas, antinieblas y escape
+  const bp = (fr + rr2) / 2 - 0.05, dTop = bh - 0.04, dBot = gc + 0.12, dh = dTop - dBot;
+  const doors = s.hatch && !s.suv && L < 4.3 ? [xf - wr - 0.12, bp + 0.9] : [xf - wr - 0.12, bp, xr + wr + 0.14];
+  for (const sd of [-1, 1]) {
+    const z = sd * (Wd / 2 + 0.004);
+    for (const x of doors) K.box(0.014, dh, 0.012, x, dBot + dh / 2, z, '#101112', 3);
+    K.box(0.014, dh * 0.3, 0.012, (doors[0] + doors[1]) / 2, dBot + 0.02, z, '#101112', 3);
+    for (let i = 0; i + 1 < doors.length; i++) K.box(0.16, 0.03, 0.025, doors[i + 1] + 0.28, bh - 0.17, sd * (Wd / 2 + 0.012), '#a7abb0', 0);
+    K.box(fr - rr2 + 0.1, 0.022, 0.015, (fr + rr2) / 2, bh + 0.01, sd * (Wd * 0.42 + 0.01), '#b9bdc3', 0);
+    K.box(0.05, 0.06, 0.12, L / 2 - 0.01, gc + 0.18, sd * Wd * 0.36, '#fff6dc', 1);
+  }
+  K.cyl(0.035, 0.18, -L / 2 - 0.02, gc + 0.08, -Wd * 0.3, '#6a6e73', 8, 'x', 0);
+  if (s.suv) {
+    for (const sd of [-1, 1]) K.box(L * 0.5, 0.04, 0.04, -0.1, rh + 0.09, sd * Wd * 0.36, '#2a2b2d', 3); // barras de techo
+    K.box(L * 0.98, 0.18, Wd + 0.03, 0, gc + 0.12, 0, '#2a2b2d', 3);
+    K.cyl(0.36, 0.2, -L / 2 - 0.08, bh - 0.35, 0, '#1b1c1e', 14, 'x', 3); // rueda de repuesto
+  }
   K.box(0.03, 0.11, 0.52, L / 2 + 0.02, gc + 0.16, 0, '#f2f2f2', 3);
   K.box(0.03, 0.11, 0.52, -L / 2 - 0.01, bh - 0.38, 0, '#f2f2f2', 3);
   K.box(L * 0.98, 0.1, Wd + 0.01, 0, gc + 0.05, 0, '#1b1c1e', 3);
-  for (const x of [xr, xf]) for (const sd of [-1, 1]) wheelParts(K, x, sd * (Wd / 2 - 0.13), wr, 0.22);
+  for (const x of [xr, xf]) for (const sd of [-1, 1]) wheelParts(K, x, sd * (Wd / 2 - 0.13), wr, s.suv ? 0.26 : 0.22);
 }
 function carGeo(type, col, dead) {
   const key = type + col + (dead ? 'x' : '');
@@ -1271,53 +1291,109 @@ const pedGeoCache = new Map(), pedObjs = new Map(), limbCache = new Map();
 const PANTS = ['#2b3a55', '#1d1f24', '#3d4a63', '#6b6353', '#2d2d2f', '#4e5a6a', '#8a7c63'];
 const caps = (r, len, seg) => new THREE.CapsuleGeometry(r, len, 4, seg || 8);
 const pantsOf = (p) => p.pants || (p.cop ? '#14213d' : PANTS[(p.hair.length + p.col.charCodeAt(3) + p.skin.charCodeAt(2)) % PANTS.length]);
+// Aspecto de cada persona: complexión, peinado, ropa y complementos (fijo por persona)
+const SKIRT = ['#2b3a55', '#7a2e3a', '#1d1f24', '#6b5a7a', '#3d5a4a'], JACKET = ['#2d2d2f', '#4a3a2a', '#1f2a3a', '#6b6353', '#7a2e2e', '#3c4a3c'];
+const BAGS = ['#5a3a22', '#1a1a1a', '#8a2b2b', '#c9b48a'];
+function pedStyle(p, isPlayer) {
+  if (p.style) return p.style;
+  if (isPlayer) return (p.style = { hair: 0, skirt: false, jacket: false, bag: -1, cap: false, glasses: false, hgt: 1, wide: 1, beard: false });
+  let h = (p.id || 1) * 2654435761 >>> 0; const r = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  const fem = !p.cop && r() < 0.5, old = r() < 0.18;
+  return (p.style = {
+    hair: fem ? (r() < 0.55 ? 1 : r() < 0.6 ? 2 : 3) : (old && r() < 0.6 ? 4 : r() < 0.15 ? 5 : 0),
+    skirt: fem && !p.fiesta && r() < 0.45, skirtCol: SKIRT[(r() * SKIRT.length) | 0],
+    jacket: !p.cop && !p.fiesta && r() < 0.35, jacketCol: JACKET[(r() * JACKET.length) | 0],
+    bag: !p.cop && r() < 0.3 ? (r() * BAGS.length) | 0 : -1, cap: !fem && !p.cop && !old && r() < 0.12, capCol: SHIRT[(r() * SHIRT.length) | 0],
+    glasses: r() < 0.18, beard: !fem && r() < 0.25, grey: old,
+    hgt: (fem ? 0.94 : 1) * (0.95 + r() * 0.1), wide: 0.9 + r() * 0.22 + (old ? 0.06 : 0),
+  });
+}
 function pedGeo(p, isPlayer) {
-  const key = p.col + p.skin + p.hair + (p.pants || '') + (p.cop ? 'c' : '') + (p.fiesta ? 'f' : '') + (isPlayer ? 'p' : '');
+  const st = pedStyle(p, isPlayer);
+  const key = p.col + p.skin + p.hair + (p.pants || '') + (p.cop ? 'c' : '') + (p.fiesta ? 'f' : '') + (isPlayer ? 'p' : '') + JSON.stringify(st);
   let g = pedGeoCache.get(key); if (g) return g;
   const K = partsKit(), sc = (x, y, z) => new THREE.Matrix4().makeScale(x, y, z);
-  // tronco ensanchado en los hombros, cadera, cuello, cabeza y pelo
-  const torso = caps(0.17, 0.36, 10); torso.applyMatrix4(sc(0.68, 1, 1.12));
-  K.geo(torso, p.col, tr(0, 1.27, 0));
-  K.geo(caps(0.14, 0.12, 8).applyMatrix4(sc(0.75, 1, 1.15)), pantsOf(p), tr(0, 0.98, 0));
+  const hairCol = p.cop ? '#14213d' : st.grey ? '#b8b4ae' : p.hair, w = st.wide;
+  // tronco con pecho, hombros y cadera
+  const torso = caps(0.17, 0.36, 12); torso.applyMatrix4(sc(0.66, 1, 1.1 * w));
+  K.geo(torso, st.jacket ? st.jacketCol : p.col, tr(0, 1.27, 0));
+  for (const z of [-1, 1]) K.geo(new THREE.SphereGeometry(0.085, 10, 8), st.jacket ? st.jacketCol : p.col, tr(0, 1.47, z * 0.17 * w));
+  if (st.jacket) { K.box(0.02, 0.5, 0.1, 0.115, 1.25, 0, p.col); K.box(0.03, 0.08, 0.26 * w, 0.1, 1.5, 0, st.jacketCol); }
+  else if (!p.fiesta) K.box(0.06, 0.05, 0.16, 0.09, 1.5, 0, p.col); // cuello de la camisa
+  if (st.skirt) {
+    const sk = new THREE.CylinderGeometry(0.15 * w, 0.24 * w, 0.42, 14, 1, true); K.geo(sk, st.skirtCol, tr(0, 0.84, 0));
+    K.geo(caps(0.14, 0.1, 8).applyMatrix4(sc(0.75, 1, 1.15 * w)), st.skirtCol, tr(0, 1.0, 0));
+  } else {
+    K.geo(caps(0.14, 0.12, 8).applyMatrix4(sc(0.75, 1, 1.15 * w)), pantsOf(p), tr(0, 0.98, 0));
+    K.box(0.21, 0.04, 0.3 * w, 0, 1.06, 0, '#2a2018'); // cinturón
+  }
   if (p.fiesta) { K.box(0.25, 0.08, 0.4, 0, 1.0, 0, '#1f9a4a'); K.geo(new THREE.TorusGeometry(0.1, 0.03, 6, 10), '#d02a2a', tr(0.11, 1.5, 0)); }
+  if (p.cop) { K.box(0.03, 0.08, 0.08, 0.12, 1.38, -0.08, '#e0c040'); K.box(0.21, 0.06, 0.32, 0, 1.06, 0, '#111'); }
   if (isPlayer) K.box(0.05, 0.42, 0.3, -0.1, 1.28, 0, '#2b2b33');
+  if (st.bag >= 0) { K.box(0.2, 0.22, 0.07, 0, 1.0, 0.24 * w, BAGS[st.bag]); K.box(0.02, 0.48, 0.02, 0, 1.3, 0.2 * w, BAGS[st.bag]); }
+  // cuello, cabeza y cara (mirando a +x)
   K.cyl(0.055, 0.1, 0, 1.58, 0, p.skin, 8);
-  K.geo(new THREE.SphereGeometry(0.115, 14, 10).applyMatrix4(sc(1, 1.12, 0.92)), p.skin, tr(0.01, 1.7, 0));
-  K.box(0.03, 0.035, 0.05, 0.11, 1.7, 0, p.skin);
-  const hair = new THREE.SphereGeometry(0.122, 14, 8, 0, TAU, 0, Math.PI * 0.55); hair.applyMatrix4(sc(1.02, 1.1, 0.96));
-  K.geo(hair, p.cop ? '#14213d' : p.hair, tr(-0.005, 1.72, 0));
+  K.geo(new THREE.SphereGeometry(0.115, 16, 12).applyMatrix4(sc(1, 1.12, 0.92)), p.skin, tr(0.01, 1.7, 0));
+  K.box(0.04, 0.045, 0.035, 0.12, 1.69, 0, p.skin); // nariz
+  for (const z of [-1, 1]) {
+    K.geo(new THREE.SphereGeometry(0.017, 6, 5), '#f4f4f0', tr(0.105, 1.725, z * 0.043));
+    K.geo(new THREE.SphereGeometry(0.011, 6, 5), '#1d1712', tr(0.118, 1.725, z * 0.043));
+    K.box(0.015, 0.012, 0.045, 0.118, 1.757, z * 0.045, hairCol); // ceja
+    K.geo(new THREE.SphereGeometry(0.028, 6, 5).applyMatrix4(sc(0.5, 1, 0.7)), p.skin, tr(0.0, 1.7, z * 0.105)); // oreja
+  }
+  K.box(0.012, 0.012, 0.05, 0.112, 1.64, 0, '#8a4a40'); // boca
+  if (st.glasses) for (const z of [-1, 1]) K.geo(new THREE.TorusGeometry(0.022, 0.005, 4, 10).rotateY(Math.PI / 2), '#1a1a1a', tr(0.122, 1.725, z * 0.043));
+  if (st.beard) { const bd = new THREE.SphereGeometry(0.118, 12, 8, 0, TAU, Math.PI * 0.55, Math.PI * 0.3); bd.applyMatrix4(sc(1.02, 1.1, 0.95)); K.geo(bd, hairCol, tr(0.012, 1.7, 0)); }
+  // pelo: 0 corto, 1 media melena, 2 coleta, 3 moño, 4 calvo con laterales, 5 rapado
+  const cap = (th) => { const g2 = new THREE.SphereGeometry(0.122, 14, 8, 0, TAU, 0, Math.PI * th); g2.applyMatrix4(sc(1.02, 1.1, 0.96)); return g2; };
+  if (st.hair === 4) { const g2 = new THREE.SphereGeometry(0.121, 14, 6, 0, TAU, Math.PI * 0.32, Math.PI * 0.2); g2.applyMatrix4(sc(1.02, 1.1, 0.96)); K.geo(g2, hairCol, tr(-0.01, 1.71, 0)); }
+  else if (st.hair !== 5 || p.cop) K.geo(cap(0.55), hairCol, tr(-0.005, 1.72, 0));
+  else K.geo(cap(0.42), hairCol, tr(-0.005, 1.715, 0));
+  if (st.hair === 1) K.geo(caps(0.11, 0.14, 10).applyMatrix4(sc(0.75, 1, 1.12)), hairCol, tr(-0.045, 1.63, 0));
+  if (st.hair === 2) { K.geo(caps(0.04, 0.16, 6), hairCol, tr(-0.13, 1.6, 0)); K.geo(new THREE.SphereGeometry(0.035, 6, 5), hairCol, tr(-0.115, 1.73, 0)); }
+  if (st.hair === 3) K.geo(new THREE.SphereGeometry(0.065, 10, 8), hairCol, tr(-0.1, 1.8, 0));
+  if (st.cap && !p.cop) { K.geo(cap(0.5).applyMatrix4(sc(1.03, 0.9, 1.03)), st.capCol, tr(-0.005, 1.74, 0)); K.box(0.11, 0.015, 0.17, 0.12, 1.78, 0, st.capCol); }
   if (p.cop) { K.cyl(0.13, 0.06, 0, 1.82, 0, '#14213d', 12); K.box(0.12, 0.02, 0.2, 0.1, 1.8, 0, '#14213d'); }
   g = mergeParts(K.P); pedGeoCache.set(key, g);
   return g;
 }
+// Extremidades en dos piezas: muslo/pierna y brazo/antebrazo
 function limbGeo(kind, col, skin) {
   const key = kind + col + skin;
   let g = limbCache.get(key); if (g) return g;
   const K = partsKit();
-  if (kind === 'leg') { K.geo(caps(0.075, 0.72, 8), col, tr(0, -0.43, 0)); K.box(0.26, 0.08, 0.11, 0.05, -0.86, 0, '#1a1a1a'); }
-  else { K.geo(caps(0.05, 0.5, 6), col, tr(0, -0.27, 0)); K.geo(new THREE.SphereGeometry(0.05, 8, 6), skin, tr(0, -0.57, 0)); }
+  if (kind === 'thigh') K.geo(caps(0.08, 0.34, 8), col, tr(0, -0.22, 0));
+  else if (kind === 'shin') { K.geo(caps(0.065, 0.34, 8), col, tr(0, -0.21, 0)); K.geo(caps(0.05, 0.16, 6).rotateZ(Math.PI / 2), '#1a1a1a', tr(0.05, -0.42, 0)); }
+  else if (kind === 'upper') K.geo(caps(0.052, 0.2, 6), col, tr(0, -0.14, 0));
+  else { K.geo(caps(0.045, 0.2, 6), col, tr(0, -0.13, 0)); K.geo(new THREE.SphereGeometry(0.05, 8, 6).applyMatrix4(new THREE.Matrix4().makeScale(0.8, 1.1, 0.6)), skin, tr(0, -0.29, 0)); }
   g = mergeParts(K.P); limbCache.set(key, g);
   return g;
 }
 function makePedObj(p, isPlayer) {
+  const st = pedStyle(p, isPlayer);
   const root = new THREE.Group(), body = new THREE.Group();
   const torso = new THREE.Mesh(pedGeo(p, isPlayer), pedMat); torso.castShadow = true;
-  const lg = limbGeo('leg', pantsOf(p), p.skin), ag = limbGeo('arm', p.col, p.skin);
-  const l1 = new THREE.Mesh(lg, pedMat), l2 = new THREE.Mesh(lg, pedMat), a1 = new THREE.Mesh(ag, pedMat), a2 = new THREE.Mesh(ag, pedMat);
-  l1.position.set(0, 0.92, -0.09); l2.position.set(0, 0.92, 0.09);
-  a1.position.set(0, 1.5, -0.23); a2.position.set(0, 1.5, 0.23);
-  for (const m of [l1, l2, a1, a2]) { m.castShadow = true; body.add(m); }
-  body.add(torso); root.add(body); scene.add(root);
-  return { root, body, l1, l2, a1, a2 };
+  const legCol = st.skirt ? p.skin : pantsOf(p), armCol = st.jacket ? st.jacketCol : p.col;
+  const limb = (kind, col, x, y, z) => { const grp = new THREE.Group(), m = new THREE.Mesh(limbGeo(kind, col, p.skin), pedMat); m.castShadow = true; grp.add(m); grp.position.set(x, y, z); return grp; };
+  const l1 = limb('thigh', legCol, 0, 0.92, -0.09 * st.wide), l2 = limb('thigh', legCol, 0, 0.92, 0.09 * st.wide);
+  const k1 = limb('shin', legCol, 0, -0.44, 0), k2 = limb('shin', legCol, 0, -0.44, 0); l1.add(k1); l2.add(k2);
+  const a1 = limb('upper', armCol, 0, 1.5, -0.23 * st.wide), a2 = limb('upper', armCol, 0, 1.5, 0.23 * st.wide);
+  const f1 = limb('fore', armCol, 0, -0.28, 0), f2 = limb('fore', armCol, 0, -0.28, 0); a1.add(f1); a2.add(f2);
+  for (const m of [l1, l2, a1, a2]) body.add(m);
+  body.add(torso); root.add(body); root.scale.set(1, st.hgt, 1); scene.add(root);
+  return { root, body, l1, l2, a1, a2, k1, k2, f1, f2 };
 }
 function placePed(o, p, moving, run, aim) {
   o.root.position.set(p.x * M, groundPx(p.x, p.y) + (p.z || 0), p.y * M);
   o.root.rotation.y = -p.a;
-  if (p.state === 'down') { o.body.rotation.z = Math.PI / 2; o.body.position.y = 0.16; o.l1.rotation.z = o.l2.rotation.z = o.a1.rotation.z = o.a2.rotation.z = 0; return; }
+  if (p.state === 'down') { o.body.rotation.z = Math.PI / 2; o.body.position.y = 0.16; o.l1.rotation.z = o.l2.rotation.z = o.a1.rotation.z = o.a2.rotation.z = o.k1.rotation.z = o.k2.rotation.z = o.f1.rotation.z = o.f2.rotation.z = 0; return; }
   o.body.rotation.z = run ? -0.12 : 0;
-  const f = run ? 10 : 6.5, ph = p.anim * f, s = moving ? Math.sin(ph) * (run ? 0.7 : 0.42) : 0;
+  const f = run ? 10 : 6.5, ph = p.anim * f, amp = run ? 0.7 : 0.42, s = moving ? Math.sin(ph) * amp : 0, c = moving ? Math.cos(ph) : 0;
   o.l1.rotation.z = s; o.l2.rotation.z = -s;
+  // la rodilla se dobla mientras la pierna avanza
+  o.k1.rotation.z = -Math.max(0, c) * amp * 1.6 - 0.04; o.k2.rotation.z = -Math.max(0, -c) * amp * 1.6 - 0.04;
   o.a1.rotation.z = -s * 0.8; o.a2.rotation.z = aim ? Math.PI / 2 : s * 0.8;
+  o.f1.rotation.z = 0.18 + (run ? 0.9 : 0) + Math.max(0, -s) * 0.4; o.f2.rotation.z = aim ? 0 : 0.18 + (run ? 0.9 : 0) + Math.max(0, s) * 0.4;
   o.a1.rotation.x = 0.08; o.a2.rotation.x = aim ? 0 : -0.08;
   o.body.position.y = moving ? Math.abs(Math.cos(ph)) * (run ? 0.06 : 0.03) : 0;
 }
@@ -1341,12 +1417,12 @@ function syncPeds() {
   if (playerObj.root.visible) {
     const sp = Math.hypot(player.vx, player.vy), w = weapon();
     placePed(playerObj, player.dead ? { ...player, state: 'down' } : player, sp > 3 && player.z <= 0, sp > 45, !w.melee && !w.throw && (player.aimT > 0 || player.aiming));
-    if (player.swingT > 0 && !player.dead) { const k = player.swingT / 0.32; playerObj.a2.rotation.z = w.id === 'bate' ? 0.4 + k * 2.2 : Math.PI / 2 * Math.sin(k * Math.PI); }
-    if (player.z > 0.05) { playerObj.l1.rotation.z = 0.5; playerObj.l2.rotation.z = -0.2; }
+    if (player.swingT > 0 && !player.dead) { const k = player.swingT / 0.32; playerObj.a2.rotation.z = w.id === 'bate' ? 0.4 + k * 2.2 : Math.PI / 2 * Math.sin(k * Math.PI); playerObj.f2.rotation.z = 0.1; }
+    if (player.z > 0.05) { playerObj.l1.rotation.z = 0.5; playerObj.l2.rotation.z = -0.2; playerObj.k1.rotation.z = -0.9; playerObj.k2.rotation.z = -0.4; }
     if (playerObj.wid !== w.id) {
-      if (playerObj.wm) playerObj.a2.remove(playerObj.wm);
+      if (playerObj.wm) playerObj.f2.remove(playerObj.wm);
       playerObj.wid = w.id; playerObj.wm = fx.wpnHand[w.id] ? new THREE.Mesh(fx.wpnHand[w.id], CAR_MATS) : null;
-      if (playerObj.wm) { playerObj.wm.position.set(0, -0.58, 0); playerObj.wm.castShadow = true; playerObj.a2.add(playerObj.wm); }
+      if (playerObj.wm) { playerObj.wm.position.set(0, -0.3, 0); playerObj.wm.castShadow = true; playerObj.f2.add(playerObj.wm); }
     }
   }
 }
